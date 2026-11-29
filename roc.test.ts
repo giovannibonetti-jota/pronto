@@ -284,6 +284,7 @@ shapes = |input| match Value.field(input, "text") {
         { key: "trim", value: Text(Text.trim(s)) },
         { key: "slice", value: Text(Text.slice(s, 5)) },
         { key: "units", value: Num(Text.units(s).to_str()) },
+        { key: "before", value: Bool(Value.field(input, "other").map_ok(|o| match o { Text(t) => Text.compare(s, t) == Before, _ => Bool.False }).ok_or(Bool.False)) },
     ])
     _ => Value.set(input, "seen", Bool(Value.contains(input, "region")))
 }
@@ -306,8 +307,14 @@ Deno.test("a cell of any shape sees null fields and $ keys where they stood, and
     trim: text.trim(),
     slice: "\u00a0ΣΑΣ ",
     units: text.length,
+    before: false,
   });
   assertEquals((cell({ text: "🎴🎴🎴" }) as { slice: string }).slice, "🎴🎴\ufffd");
+  // UTF-16 puts an astral code point's surrogates below U+E000, where UTF-8's
+  // byte order puts it above; plain ASCII still compares by its bytes.
+  for (const [text, other] of [["🎴", "\ue000"], ["\uffff", "🎴"], ["ab", "abc"], ["b", "a"], ["Z", "a"]]) {
+    assertEquals((cell({ text, other }) as { before: boolean }).before, text < other, `${text} < ${other}`);
+  }
 });
 
 Deno.test("a bundle is rebuilt only when what it was built from changes", async () => {

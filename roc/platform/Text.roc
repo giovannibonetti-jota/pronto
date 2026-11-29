@@ -6,7 +6,7 @@ import Unicode
 Text := [].{
     ## `s.normalize("NFD").replace(/\p{M}/gu, "")`: the text without its accents.
     fold : Str -> Str
-    fold = |s| Text.from_code_points(Text.code_points(s).fold([], |out, c| out.concat(Text.fold_one(c))))
+    fold = |s| if Text.is_ascii(s) s else Text.from_code_points(Text.code_points(s).fold([], |out, c| out.concat(Text.fold_one(c))))
 
     fold_one : U32 -> List(U32)
     fold_one = |c|
@@ -28,7 +28,7 @@ Text := [].{
 
     ## `s.toLowerCase()`, with its final sigma: a Σ that ends a word is ς.
     lower : Str -> Str
-    lower = |s| {
+    lower = |s| if Text.is_ascii(s) Str.with_ascii_lowercased(s) else {
         cps = Text.code_points(s)
         Text.from_code_points(List.map_with_index(cps, |c, i| Text.lower_at(cps, c, i)).join())
     }
@@ -71,12 +71,41 @@ Text := [].{
 
     ## `s.trim()`.
     trim : Str -> Str
-    trim = |s| {
+    trim = |s| if Text.is_ascii(s) {
+        bytes = Str.to_utf8(s)
+        space = |b| b == ' ' or (b >= 0x09 and b <= 0x0D)
+        start = Text.first_byte(bytes, 0, space)
+        end = Text.last_byte(bytes, List.len(bytes), space)
+        if start >= end "" else Str.from_utf8_lossy(List.sublist(bytes, { start, len: end - start }))
+    } else {
         cps = Text.code_points(s)
         start = Text.first_index(cps, 0, |c| !Text.is_space(c))
         end = Text.last_end(cps, List.len(cps), |c| !Text.is_space(c))
         if start >= end { "" } else { Text.from_code_points(List.sublist(cps, { start, len: end - start })) }
     }
+
+    ## Whether every byte of `s` is ASCII, where each of these functions is
+    ## Roc's own byte-wise one.
+    is_ascii : Str -> Bool
+    is_ascii = |s| List.all(Str.to_utf8(s), |b| b < 0x80)
+
+    first_byte : List(U8), U64, (U8 -> Bool) -> U64
+    first_byte = |bytes, i, skip|
+        match List.get(bytes, i) {
+            Ok(b) if skip(b) => Text.first_byte(bytes, i + 1, skip)
+            _ => i
+        }
+
+    last_byte : List(U8), U64, (U8 -> Bool) -> U64
+    last_byte = |bytes, end, skip|
+        if end == 0 {
+            0
+        } else {
+            match List.get(bytes, end - 1) {
+                Ok(b) if skip(b) => Text.last_byte(bytes, end - 1, skip)
+                _ => end
+            }
+        }
 
     first_index : List(U32), U64, (U32 -> Bool) -> U64
     first_index = |cps, i, keep|
@@ -98,13 +127,13 @@ Text := [].{
 
     ## `s.length`: UTF-16 units.
     units : Str -> U64
-    units = |s| Text.code_points(s).fold(0, |n, c| if c >= 0x10000 { n + 2 } else { n + 1 })
+    units = |s| if Text.is_ascii(s) Str.count_utf8_bytes(s) else Text.code_points(s).fold(0, |n, c| if c >= 0x10000 { n + 2 } else { n + 1 })
 
     ## `s.slice(0, n)`, which counts UTF-16 units. A cut through a surrogate
     ## pair leaves its lone half, which crosses back to JavaScript as U+FFFD,
     ## as TextEncoder writes it: so it is U+FFFD here.
     slice : Str, U64 -> Str
-    slice = |s, n| {
+    slice = |s, n| if Text.is_ascii(s) Str.from_utf8_lossy(List.take_first(Str.to_utf8(s), n)) else {
         taken = Text.code_points(s).fold({ out: [], units: 0 }, |acc, c| {
             width = if c >= 0x10000 { 2 } else { 1 }
             if acc.units >= n {
@@ -119,26 +148,38 @@ Text := [].{
     }
 
     ## `a < b` and `a > b` between strings: UTF-16 code unit order, in which an
-    ## astral code point's surrogates sort below U+E000.
+    ## astral code point's surrogates sort below U+E000. That is UTF-8's byte
+    ## order but where the first difference is an astral code point's lead byte
+    ## (F0 and up) against one of U+E000 to U+FFFF (EE, EF).
     compare : Str, Str -> [Before, Same, After]
-    compare = |a, b| Text.compare_units(Text.utf16(a), Text.utf16(b), 0)
+    compare = |a, b| Text.compare_bytes(Str.to_utf8(a), Str.to_utf8(b), 0)
 
-    ## The UTF-16 code units of `s`.
-    utf16 : Str -> List(U32)
-    utf16 = |s| Text.code_points(s).fold([], |out, c| if c >= 0x10000 { out.concat([0xD800 + (c - 0x10000) // 1024, 0xDC00 + (c - 0x10000) % 1024]) } else { out.append(c) })
-
-    compare_units : List(U32), List(U32), U64 -> [Before, Same, After]
-    compare_units = |a, b, i|
+    compare_bytes : List(U8), List(U8), U64 -> [Before, Same, After]
+    compare_bytes = |a, b, i|
         match (List.get(a, i), List.get(b, i)) {
             (Err(_), Err(_)) => Same
             (Err(_), Ok(_)) => Before
             (Ok(_), Err(_)) => After
-            (Ok(x), Ok(y)) => if x < y Before else if x > y After else Text.compare_units(a, b, i + 1)
+            (Ok(x), Ok(y)) =>
+                if x == y {
+                    Text.compare_bytes(a, b, i + 1)
+                } else if x >= 0xF0 and (y == 0xEE or y == 0xEF) {
+                    Before
+                } else if y >= 0xF0 and (x == 0xEE or x == 0xEF) {
+                    After
+                } else if x < y {
+                    Before
+                } else {
+                    After
+                }
         }
 
     ## The code points of `s`, which is valid UTF-8.
     code_points : Str -> List(U32)
-    code_points = |s| Text.decode(Str.to_utf8(s), 0, [])
+    code_points = |s| {
+        bytes = Str.to_utf8(s)
+        Text.decode(bytes, 0, List.with_capacity(List.len(bytes)))
+    }
 
     decode : List(U8), U64, List(U32) -> List(U32)
     decode = |bytes, i, out|
