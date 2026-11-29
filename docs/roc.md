@@ -23,19 +23,35 @@ expect count_step(...) == 6
 
 ## What `generate` emits
 
-`roc.ts` runs in the writer before anything reads the handlers. For each Roc app it runs `roc check`, `roc test` and `roc build --target=wasm32 --opt=size`, then writes `<name>.js` next to the `.roc`:
+`roc.ts` runs in the writer before anything reads the handlers. For each directory that holds Roc apps:
 
-- The first line is `// roc-cell:v1:<base64 wasm>`.
-- The body is a Jessie handler (or, for a computation, a top-level `throw`) that refuses to run.
+1. Each app gets `roc check` and `roc test` as written, so an error names the author's file.
+2. All the apps are compiled into one `roc-cells.wasm` in that directory (`--opt=speed`). Each app becomes a type module (`count-step.roc` becomes `CellCountStep`), and a generated app dispatches to them: a call is the cell's name, a newline, and its JSON.
+3. `<name>.js` is written next to each `.roc`:
+   - The first line is `// roc-cell:v2:<name>`.
+   - The body is a Jessie handler (or, for a computation, a top-level `throw`) that refuses to run.
 
-Every reader that keys a handler by its `.js` path therefore reads a cell without any change: the derive, the facts, `shell.yaml`, the statics, the bijection. A runtime that knows cells runs the wasm (`roc/cell.js`). One that does not fails loudly at the first call instead of quietly doing nothing.
+Every reader that keys a handler by its `.js` path therefore reads a cell without any change: the derive, the facts, `shell.yaml`, the statics, the bijection. A runtime that knows cells loads the directory's bundle once and calls the named entry (`roc/cell.js`). One that does not fails loudly at the first call. The bundle is one more file to serve: an app with Roc handlers adds `{file: "shell/handlers/roc-cells.wasm", target: "/srv/shell/handlers/roc-cells.wasm"}` to the statics it passes to `#DefaultCluster`.
 
-The writer refuses three cases:
+The writer refuses:
 
 - A program that fails `roc check` or `roc test`. `roc build` still writes a module for both, and that module crashes or gives wrong answers when called.
-- A `.roc` and a hand-written `.js` with the same name.
-- A cell module whose `.roc` is gone.
-- A wasm that imports anything other than `env.roc_panic`, `env.roc_dbg` and `env.roc_expect_failed`.
+- A `.roc` and a hand-written `.js` with the same name, or two apps whose bundle module names collide.
+- A cell module whose `.roc` is gone, or a bundle with no app left.
+- A bundle that imports anything other than `env.roc_panic`, `env.roc_dbg` and `env.roc_expect_failed`.
+
+## Numbers
+
+Measured on Snapcards' nine Roc handlers in Deno; the Jessie figures are for the same handler run with plain `eval`, without SES:
+
+| Build | wasm | gzip | `delivery_offers` | `count-step` | Build time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| one module per cell, `--opt=size` | 1.14 MB total | 416 KB | 131 µs | 2–6 µs | 6 s |
+| one bundle, `--opt=size` | 404 KB | 148 KB | 145 µs | 6.1 µs | 7 s |
+| one bundle, `--opt=speed` (emitted) | 723 KB | 194 KB | 45 µs | 4.1 µs | 23 s |
+| Jessie | — | — | 5–7 µs | 0.02 µs | — |
+
+Compiling and instantiating the bundle takes about 4 ms, once per directory. A call is mostly JSON crossing the boundary: `JSON.stringify`, a copy into wasm memory, the Roc decoder, the encoder, then `JSON.parse`.
 
 ## Why there is no SES
 
@@ -43,8 +59,8 @@ The platform's host (`roc/platform/host.zig`, built into the checked-in `host.wa
 
 | Runtime | Jessie | Roc cell |
 | --- | --- | --- |
-| omnishell (`interpreter/screen.js`) | `evaluateRole` in SES | `rocCell`, called `({context, event}, params)` |
-| omnishell `check-handlers` | loads the module | also instantiates the wasm |
+| omnishell (`interpreter/screen.js`) | `evaluateRole` in SES | the route's bundle, called `({context, event}, params)` |
+| omnishell `check-handlers` | loads the module | also instantiates the bundle and finds the entry |
 | mecha compute | `cage.ts`, SES worker | `cell.ts`, a worker with no permissions |
 
 A Roc cell is endowed with nothing. A computation that needs Crypto, Pdf and so on stays Jessie.

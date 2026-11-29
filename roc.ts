@@ -1,13 +1,18 @@
 // Roc cells (docs/roc.md): every `<name>.roc` app in shell/handlers or
-// computations becomes the module `<name>.js` beside it, whose header carries
-// the wasm and whose body refuses to run, so a terminal or a compute service
-// that does not know cells fails where it would use one. Everything that
-// already reads those modules by their `.js` path reads a cell's unchanged.
-import { HEADER, IMPORTS } from "./roc/cell.js";
+// computations becomes the module `<name>.js` beside it, which names its entry
+// in the directory's one `roc-cells.wasm` and whose body refuses to run, so a
+// terminal or a compute service that does not know cells fails where it would
+// use one. Everything that already reads those modules by their `.js` path
+// reads a cell's unchanged; the bundle compiles the codec and the runtime once
+// for every cell in the directory.
+import { BUNDLE, HEADER, IMPORTS } from "./roc/cell.js";
 
 const PLATFORM = new URL("./roc/platform/", import.meta.url);
 const PLATFORM_FILES = ["main.roc", "Pronto.roc", "host.zig", "targets/wasm32/host.wasm"];
 const EMITTED = "// Emitted by pronto from";
+/** Every cell header, this version's and earlier ones, so a cell module from
+ * an older pronto is rewritten rather than taken for Jessie. */
+const ANY_CELL = "// roc-cell:";
 
 async function roc(args: string[], cwd: string): Promise<string> {
   const out = await new Deno.Command("roc", { args, cwd, stdout: "piped", stderr: "piped" }).output();
@@ -34,12 +39,6 @@ async function writeIfChanged(path: string, bytes: Uint8Array) {
   await Deno.writeFile(path, bytes);
 }
 
-function base64(bytes: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
 /** Where cells live, and the body their module refuses in: a handler is
  * loaded and then called, a computation fails as it is imported. */
 const PLACES: Record<string, (name: string) => string> = {
@@ -51,9 +50,46 @@ const PLACES: Record<string, (name: string) => string> = {
 `,
 };
 
-/** The module a cell's wasm becomes. */
-export function cellModule(place: string, name: string, wasm: Uint8Array): string {
-  return `${HEADER}${base64(wasm)}\n${EMITTED} ${name}.roc (docs/roc.md); do not edit.\n${PLACES[place](name)}`;
+/** The module a cell becomes: its entry's name and a refusing body. */
+export function cellModule(place: string, name: string): string {
+  return `${HEADER}${name}\n${EMITTED} ${name}.roc (docs/roc.md); do not edit.\n${PLACES[place](name)}`;
+}
+
+/** A cell's module in the bundle: a type module named for it. */
+const moduleOf = (name: string) => `Cell${name.split(/[-_]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("")}`;
+
+/**
+ * The bundle's sources: each app turned into a type module whose `handle` is
+ * the app's, beside the modules the apps share, and one app that calls a
+ * cell by name. A call is the cell's name, a newline, and its JSON.
+ */
+function bundleSources(apps: Record<string, string>, shared: string[]): Record<string, string> {
+  const files: Record<string, string> = {};
+  const names = Object.keys(apps).sort();
+  for (const name of names) {
+    const mod = moduleOf(name);
+    if (shared.includes(`${mod}.roc`) || names.some((n) => n !== name && moduleOf(n) === mod) || mod === "Cells") {
+      throw new Error(`${name}.roc's bundle module ${mod} collides with another; rename one`);
+    }
+    const body = apps[name].replace(/^\s*app\b[^\n]*\n/, "").replace(/(?<![.\w])handle\b/g, "cell_handle");
+    files[`${mod}.roc`] = `${body}\n${mod} :: [].{\n    handle : Str -> Str\n    handle = cell_handle\n}\n`;
+  }
+  files["Cells.roc"] = `app [handle] { pf: platform "./platform/main.roc" }
+
+${names.map((n) => `import ${moduleOf(n)}`).join("\n")}
+
+handle : Str -> Str
+handle = |call|
+    match Str.split_first(call, "\\n") {
+        Ok({ before, after }) =>
+            match before {
+${names.map((n) => `                "${n}" => ${moduleOf(n)}.handle(after)`).join("\n")}
+                _ => crash "no Roc cell named \${before}"
+            }
+        Err(NotFound) => crash "a cell call is its name, a newline and its JSON"
+    }
+`;
+  return files;
 }
 
 async function listed(dir: string): Promise<{ apps: string[]; cells: string[] }> {
@@ -64,7 +100,7 @@ async function listed(dir: string): Promise<{ apps: string[]; cells: string[] }>
       if (!e.isFile) continue;
       const text = () => Deno.readTextFile(`${dir}/${e.name}`);
       if (e.name.endsWith(".roc") && /^\s*app\b/m.test((await text()).replace(/^#.*$/gm, ""))) apps.push(e.name.slice(0, -".roc".length));
-      if (e.name.endsWith(".js") && (await text()).startsWith(HEADER)) cells.push(e.name.slice(0, -".js".length));
+      if (e.name.endsWith(".js") && (await text()).startsWith(ANY_CELL)) cells.push(e.name.slice(0, -".js".length));
     }
   } catch (e) {
     if (!(e instanceof Deno.errors.NotFound)) throw e;
@@ -73,10 +109,10 @@ async function listed(dir: string): Promise<{ apps: string[]; cells: string[] }>
 }
 
 /**
- * Checks, tests and compiles every Roc app in the app's cell places, and
- * writes its module beside it. The platform the apps name as
- * `./platform/main.roc` is copied there from this pronto. Returns the cells'
- * paths.
+ * Checks and tests every Roc app in the app's cell places, compiles them into
+ * the place's bundle, and writes each one's module beside it. The platform the
+ * apps name as `./platform/main.roc` is copied there from this pronto. Returns
+ * the cells' paths.
  */
 export async function rocCells(appDir: string): Promise<string[]> {
   const built: string[] = [];
@@ -87,32 +123,51 @@ export async function rocCells(appDir: string): Promise<string[]> {
     if (orphans.length > 0) {
       throw new Error(orphans.map((s) => `${place}/${s}.js is the cell of ${place}/${s}.roc, which is gone — delete it`).join("\n"));
     }
-    if (apps.length === 0) continue;
+    if (apps.length === 0) {
+      if ((await readIf(`${dir}/${BUNDLE}`)) !== null) throw new Error(`${place}/${BUNDLE} bundles no Roc app — delete it`);
+      continue;
+    }
     for (const file of PLATFORM_FILES) {
       await writeIfChanged(`${dir}/platform/${file}`, await Deno.readFile(new URL(file, PLATFORM)));
     }
+    const sources: Record<string, string> = {};
     await Promise.all(apps.map(async (name) => {
-      const js = `${dir}/${name}.js`;
-      const had = await readIf(js);
-      if (had !== null && !new TextDecoder().decode(had).startsWith(HEADER)) {
+      const had = await readIf(`${dir}/${name}.js`);
+      if (had !== null && !new TextDecoder().decode(had).startsWith(ANY_CELL)) {
         throw new Error(`${place}/${name}.roc and the Jessie ${place}/${name}.js are one module written twice — delete one`);
       }
+      // Each app is checked and tested as its author wrote it, so an error
+      // names their file and not the bundle's rewrite of it.
       await roc(["check", `${name}.roc`], dir);
       await roc(["test", `${name}.roc`], dir);
-      const out = await Deno.makeTempFile({ suffix: ".wasm" });
-      try {
-        await roc(["build", "--target=wasm32", "--opt=size", `${name}.roc`, `--output=${out}`], dir);
-        const wasm = await Deno.readFile(out);
-        const reached = WebAssembly.Module.imports(new WebAssembly.Module(wasm))
-          .map((i) => `${i.module}.${i.name}`)
-          .filter((i) => !IMPORTS.includes(i));
-        if (reached.length > 0) throw new Error(`${place}/${name}.roc imports ${reached.join(", ")}; a cell may import only ${IMPORTS.join(", ")}`);
-        await writeIfChanged(js, new TextEncoder().encode(cellModule(place, name, wasm)));
-      } finally {
-        await Deno.remove(out);
-      }
-      built.push(`${place}/${name}.js`);
+      sources[name] = await Deno.readTextFile(`${dir}/${name}.roc`);
     }));
+    const shared: string[] = [];
+    for await (const e of Deno.readDir(dir)) {
+      if (e.isFile && e.name.endsWith(".roc") && !apps.includes(e.name.slice(0, -".roc".length))) shared.push(e.name);
+    }
+    const work = await Deno.makeTempDir();
+    try {
+      for (const file of PLATFORM_FILES) await writeIfChanged(`${work}/platform/${file}`, await Deno.readFile(new URL(file, PLATFORM)));
+      for (const file of shared) await Deno.copyFile(`${dir}/${file}`, `${work}/${file}`);
+      for (const [file, text] of Object.entries(bundleSources(sources, shared))) await Deno.writeTextFile(`${work}/${file}`, text);
+      await roc(["check", "Cells.roc"], work);
+      // Speed over size: one bundle carries the codec once, and a call is
+      // mostly the codec's work (docs/roc.md#numbers).
+      await roc(["build", "--target=wasm32", "--opt=speed", "Cells.roc", `--output=${work}/${BUNDLE}`], work);
+      const wasm = await Deno.readFile(`${work}/${BUNDLE}`);
+      const reached = WebAssembly.Module.imports(new WebAssembly.Module(wasm))
+        .map((i) => `${i.module}.${i.name}`)
+        .filter((i) => !IMPORTS.includes(i));
+      if (reached.length > 0) throw new Error(`${place}/${BUNDLE} imports ${reached.join(", ")}; a cell may import only ${IMPORTS.join(", ")}`);
+      await writeIfChanged(`${dir}/${BUNDLE}`, wasm);
+    } finally {
+      await Deno.remove(work, { recursive: true });
+    }
+    for (const name of apps) {
+      await writeIfChanged(`${dir}/${name}.js`, new TextEncoder().encode(cellModule(place, name)));
+      built.push(`${place}/${name}.js`);
+    }
   }
   return built.sort();
 }

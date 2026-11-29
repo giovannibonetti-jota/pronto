@@ -1,6 +1,6 @@
-import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertRejects, assertStringIncludes, assertThrows } from "@std/assert";
 import { rocCells } from "./roc.ts";
-import { cellBytes, rocCell } from "./roc/cell.js";
+import { BUNDLE, cellName, rocBundle } from "./roc/cell.js";
 import { jessieFacts } from "./jessie.ts";
 
 // Snapcards' count-step, as Jessie: the expectations below are its answers,
@@ -50,6 +50,23 @@ handle = Pronto.pure(count_step)
 expect count_step({ context: { items: [] }, event: { value: Err(Missing) }, params: { delta: 1 } }) == 6
 `;
 
+/** A cell as a terminal loads it: its name from its module, run in the bundle beside it. */
+const DOUBLE = `app [handle] { pf: platform "./platform/main.roc" }
+
+import pf.Pronto
+
+double : { n : I64 } -> { doubled : I64 }
+double = |{ n }| { doubled: n * 2 }
+
+handle = Pronto.pure(double)
+`;
+
+async function load(dir: string, rel: string) {
+  const stub = await Deno.readTextFile(`${dir}/${rel}`);
+  const bundle = await rocBundle(await Deno.readFile(`${dir}/${rel.slice(0, rel.lastIndexOf("/"))}/${BUNDLE}`));
+  return { stub, cell: bundle(cellName(stub)!) };
+}
+
 async function app(files: Record<string, string>): Promise<string> {
   const dir = await Deno.makeTempDir();
   await Deno.mkdir(`${dir}/shell/handlers`, { recursive: true });
@@ -60,8 +77,7 @@ async function app(files: Record<string, string>): Promise<string> {
 Deno.test("a Roc handler answers as the Jessie it replaces, through its emitted module", async () => {
   const dir = await app({ "count-step.roc": COUNT_STEP });
   assertEquals(await rocCells(dir), ["shell/handlers/count-step.js"]);
-  const stub = await Deno.readTextFile(`${dir}/shell/handlers/count-step.js`);
-  const cell = await rocCell(cellBytes(stub));
+  const { stub, cell } = await load(dir, "shell/handlers/count-step.js");
   for (
     const [context, event, params] of [
       [{ items: [{ card_count: 20 }] }, {}, { delta: 1 }],
@@ -85,7 +101,7 @@ Deno.test("a Roc handler answers as the Jessie it replaces, through its emitted 
 Deno.test("a cell whose input does not decode crashes, naming the field", async () => {
   const dir = await app({ "count-step.roc": COUNT_STEP });
   await rocCells(dir);
-  const cell = await rocCell(cellBytes(await Deno.readTextFile(`${dir}/shell/handlers/count-step.js`)));
+  const { cell } = await load(dir, "shell/handlers/count-step.js");
   let error = "";
   try {
     cell({ context: { items: [] }, event: {} });
@@ -101,6 +117,20 @@ Deno.test("a program roc would still build is refused when it does not check or 
   await assertRejects(() => rocCells(typo), Error, "clamp");
   const wrong = await app({ "count-step.roc": COUNT_STEP.replace("== 6", "== 7") });
   await assertRejects(() => rocCells(wrong), Error, "roc test");
+});
+
+Deno.test("one bundle serves every cell in a directory, each by its own name", async () => {
+  const dir = await app({ "count-step.roc": COUNT_STEP, "double.roc": DOUBLE });
+  assertEquals(await rocCells(dir), ["shell/handlers/count-step.js", "shell/handlers/double.js"]);
+  const step = (await load(dir, "shell/handlers/count-step.js")).cell;
+  const double = (await load(dir, "shell/handlers/double.js")).cell;
+  // Interleaved: the shared instance's arena keeps no call's answer for the next.
+  assertEquals([double({ n: 21 }), step({ context: { items: [] }, event: {}, params: { delta: 1 } }), double({ n: -4 })], [{ doubled: 42 }, 6, { doubled: -8 }]);
+  await Deno.remove(`${dir}/shell/handlers/double.roc`);
+  await Deno.remove(`${dir}/shell/handlers/double.js`);
+  await rocCells(dir);
+  const leftover = await rocBundle(await Deno.readFile(`${dir}/shell/handlers/${BUNDLE}`));
+  assertThrows(() => leftover("double")({ n: 1 }), Error, "no Roc cell named double");
 });
 
 Deno.test("a handler is Roc or Jessie, and a cell outlives no source", async () => {
@@ -135,8 +165,7 @@ Deno.test("a Roc computation answers declare, plan and finish, and its module re
   await Deno.mkdir(`${dir}/computations`);
   await Deno.writeTextFile(`${dir}/computations/long-articles.roc`, LONG_ARTICLES);
   assertEquals(await rocCells(dir), ["computations/long-articles.js"]);
-  const stub = await Deno.readTextFile(`${dir}/computations/long-articles.js`);
-  const cell = await rocCell(cellBytes(stub));
+  const { cell } = await load(dir, "computations/long-articles.js");
   const inputs = { article: [{ id: "a", words: 150 }, { id: "b", words: 20 }] };
   assertEquals(cell({ op: "declare" }), { reads: ["article"], queries: {} });
   assertEquals(cell({ op: "plan", inputs, seed: 7, outputs: [] }), [{ wasm: "count", input: "a" }, { wasm: "count", input: "b" }]);
