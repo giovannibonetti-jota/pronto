@@ -224,6 +224,31 @@ Deno.test("a row read as a dictionary decodes without the sync layer's bookkeepi
   assertEquals(cell({ rows: [row] }), ["id,label"]);
 });
 
+const TYPED = `app [handle] { pf: platform "./platform/main.roc" }
+
+import pf.Pronto
+import Rows
+
+label : { rows : List(Rows.PlaceSuggestion) } -> List(Str)
+label = |{ rows }| rows.map(|r| match r.district { Ok(d) => "\${r.city} (\${d}) \${r.rank.to_str()}", Err(Missing) => r.city })
+
+handle = Pronto.pure(label)
+`;
+
+Deno.test("a cell names an entity's row by the schema's columns", async () => {
+  const dir = await app({ "label.roc": TYPED });
+  await Deno.writeTextFile(`${dir}/shell/shell.json`, JSON.stringify({ schema: { place_suggestion: { fields: [
+    { name: "city", type: "string", required: true },
+    { name: "rank", type: "int32", required: true },
+    { name: "district", type: "string" },
+    { name: "extra", type: "jsonb", required: true },
+  ] } } }));
+  await rocCells(dir);
+  const { cell } = await load(dir, "shell/handlers/label.js");
+  // A column of a type Roc does not decode is left out, and ignored in the row.
+  assertEquals(cell({ rows: [{ city: "São Paulo", rank: 2, district: "Sé", extra: { a: 1 } }, { city: "Recife", rank: 1, extra: [] }] }), ["São Paulo (Sé) 2", "Recife"]);
+});
+
 const ECHO = `app [handle] { pf: platform "./platform/main.roc" }
 
 import pf.Pronto
@@ -243,4 +268,15 @@ Deno.test("an answer crosses in Wire whole: absent fields, long lists and any te
   const items = Array.from({ length: 4100 }, (_, i) => `${i}·${"ação 🎴".repeat(i % 7)}`);
   assertEquals(cell({ items, note: null }), { items, first: items[0] });
   assertEquals(cell({ items: [], note: "x".repeat(70) }), { items: [], note: "x".repeat(70) });
+});
+
+Deno.test("a bundle is rebuilt only when what it was built from changes", async () => {
+  const dir = await app({ "double.roc": DOUBLE });
+  await rocCells(dir);
+  const built = await Deno.stat(`${dir}/shell/handlers/${BUNDLE}`);
+  await rocCells(dir);
+  assertEquals((await Deno.stat(`${dir}/shell/handlers/${BUNDLE}`)).mtime, built.mtime);
+  await Deno.writeTextFile(`${dir}/shell/handlers/double.roc`, DOUBLE.replace("n * 2", "n * 3"));
+  await rocCells(dir);
+  assertEquals((await load(dir, "shell/handlers/double.js")).cell({ n: 5 }), { doubled: 15 });
 });

@@ -178,3 +178,9 @@ export function meter(wasm: Uint8Array): Uint8Array<ArrayBuffer> {
 
   return concat([wasm.subarray(0, 8), ...sections.flatMap((s) => [[s.id, ...leb(s.body.length)], s.body])]);
 }
+
+/** `wasm` with a custom section `name` holding `text` appended. */
+export function withCustom(wasm: Uint8Array, name: string, text: string): Uint8Array<ArrayBuffer> {
+  const n = new TextEncoder().encode(name), t = new TextEncoder().encode(text);
+  return concat([wasm, [0, ...leb(leb(n.length).length + n.length + t.length)], leb(n.length), n, t]);
+}

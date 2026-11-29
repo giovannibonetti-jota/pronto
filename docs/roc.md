@@ -19,7 +19,7 @@ handle = Pronto.pure(count_step)
 expect count_step(...) == 6
 ```
 
-`Pronto.pure(f)` reads the call's input, `{ context, event, params }`, from [Wire](#wire) into the type `f` takes, and writes `f`'s answer back in Wire. A field that is absent or `null` decodes as `Err(Missing)` when its type is `Try(_, [Missing])`. Keys starting with `$` are dropped before the call: they are the sync layer's bookkeeping on a row (`$synced`, `$key`, and so on), not columns, and a row read as `Dict(Str, Str)` could not decode them. Any other mismatch crashes: a missing field is named, and a value of the wrong type is named by the type expected (`expected a string`), not by its field.
+`Pronto.pure(f)` reads the call's input, `{ context, event, params }`, from [Wire](#wire) into the type `f` takes, and writes `f`'s answer back in Wire. A field that is absent or `null` decodes as `Err(Missing)` when its type is `Try(_, [Missing])`. Keys starting with `$` are dropped before the call: they are the sync layer's bookkeeping on a row (`$synced`, `$key`, and so on), not columns, and a row read as `Dict(Str, Str)` could not decode them. Any other mismatch crashes: a missing field is named, and a value of the wrong type is named by the type expected (`expected a string`), not by its field. `shell/handlers/Rows.roc` gives a record per entity of the schema, as the last generation wrote it to `shell/shell.json`: a cell writes `List(Rows.DeliveryDraft)` instead of restating the columns. A column that may be absent is `Try(_, [Missing])`. A column whose type Roc does not decode here (json, for one), or whose name is not a Roc field name, is left out, and the decoder ignores it. A schema change reaches `Rows.roc` on the next `generate`, since cells are built before emission.
 
 `Pronto.computation({ reads, queries, plan, finish })` answers the compute service's declare, plan and finish requests.
 
@@ -28,7 +28,7 @@ expect count_step(...) == 6
 `roc.ts` runs in the writer before anything reads the handlers. For each directory that holds Roc apps:
 
 1. Each app gets `roc check` and `roc test` as written, so an error names the author's file.
-2. All the apps are compiled into one `roc-cells.wasm` in that directory (`--opt=speed`). Each app becomes a type module (`count-step.roc` becomes `CellCountStep`), and a generated app dispatches to them: a call is the cell's name, a newline, and its input in Wire.
+2. All the apps are compiled into one `roc-cells.wasm` in that directory (`--opt=speed`, about 18 s for Snapcards' nine cells, which `roc build` does not cache). The bundle carries a `pronto-inputs` custom section, the SHA-256 of the Roc version, the platform, the shared modules and the generated sources; when they are unchanged, the build is skipped (0.1 s instead of 19 s). Each app becomes a type module (`count-step.roc` becomes `CellCountStep`), and a generated app dispatches to them: a call is the cell's name, a newline, and its input in Wire.
 3. `<name>.js` is written next to each `.roc`:
    - The first line is `// roc-cell:v2:<name>`.
    - The body is a Jessie handler (or, for a computation, a top-level `throw`) that refuses to run.
@@ -42,7 +42,7 @@ The writer refuses:
 - A cell module whose `.roc` is gone, or a bundle with no app left.
 - A bundle that imports anything other than `env.roc_panic`, `env.roc_dbg` and `env.roc_expect_failed`.
 
-During `launch --watch`, a cell's `.roc` is not compiled on save, since Pronto HMR compiles nothing ([[pronto-hmr]]). `deno run -A <pronto>/roc.ts <appDir>` rebuilds the cells on their own, and the watch syncs the new `roc-cells.wasm` like any other static file.
+During `launch --watch`, a cell's `.roc` is not compiled on save, since Pronto HMR compiles nothing ([[pronto-hmr]]). `deno run -A <pronto>/roc.ts <appDir>` rebuilds the cells on their own (a no-op when no input changed), and the watch syncs the new `roc-cells.wasm` like any other static file.
 
 ## Fuel
 
