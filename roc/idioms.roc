@@ -99,6 +99,8 @@ expect [5, 6].fold_with_index(0, |acc, x, i| acc + x * i) == 6
 expect ["a", "b"].find_first_index(|s| s == "b") == Ok(1)
 expect List.get([7, 8], 5).is_err()
 expect List.set([7, 8], 1, 9) == Ok([7, 9])
+expect List.update([7, 8], 0, |x| x + 1).ok_or([]) == [8, 8]
+expect List.swap([7, 8], 0, 1).ok_or([]) == [8, 7]
 expect List.sublist([1, 2, 3, 4], { start: 1, len: 2 }) == [2, 3]
 expect [1, 2, 3].take_first(2) == [1, 2]
 expect [1, 2, 3].drop_first(1) == [2, 3]

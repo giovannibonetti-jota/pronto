@@ -18,7 +18,7 @@ What to write when a cell ([[roc]]) needs it. Roc 0.1 is a week old and its name
 - A name that shadows another, module-level ones included, is a warning, and `roc check` fails on any warning: name locals apart.
 - `has` is reserved; `type` is fine as a field name.
 - `U64` arithmetic that would go below zero crashes the cell (`Integer subtraction overflowed`): compare first, or use `I64` (`to_i64_wrap`), `minus_saturated` or `abs_diff`.
-- `List.get` is a `Try`: `.ok_or(fallback)` or `match`.
+- `List.get`, `List.set`, `List.update` and `List.swap` return a `Try`, not the list: `.ok_or(fallback)` or `match`.
 - A nominal type (`X := ...`) compares with `==` only if it defines `is_eq`.
 - `roc build` writes wasm even for a program that does not check; pronto refuses it, so read the first `──` block of the gate's output.
 
