@@ -40,6 +40,12 @@ The writer refuses:
 - A cell module whose `.roc` is gone, or a bundle with no app left.
 - A bundle that imports anything other than `env.roc_panic`, `env.roc_dbg` and `env.roc_expect_failed`.
 
+## Fuel
+
+After the build, `roc/fuel.ts` rewrites the bundle so that every function entry and every loop head spends one step of an exported mutable i32 global, `pronto_fuel`. A step taken at zero traps. `rocBundle(bytes, fuel)` sets the budget before each call (default `FUEL`, 10⁹, a limit for cells that never finish), throws `RangeError: Roc fuel limit exceeded (<n> steps)` on the trap, restores the stack pointer, and keeps serving later calls; `spent()` is the last call's cost. The meter is in the bytes, so a call costs the same steps in every engine, and identical inputs cost identical fuel.
+
+omnishell's property battery (`check-battery.ts`) runs a cell through its bundle under the battery's budget and checks that determinism, as it does for Jessie with `instrument.ts`. The units differ: a Roc step is a wasm function entry or loop head, so the JSON codec makes up most of a cell's steps. On Snapcards, a cell spends 870 to 28,000 steps per call; a Jessie handler spends 1 to 270. A loop that `--opt=speed` unrolled spends one step per unrolled body, not per turn.
+
 ## Numbers
 
 Measured on Snapcards' nine Roc handlers in Deno; the Jessie figures are for the same handler run with plain `eval`, without SES:
@@ -48,7 +54,8 @@ Measured on Snapcards' nine Roc handlers in Deno; the Jessie figures are for the
 | --- | ---: | ---: | ---: | ---: | ---: |
 | one module per cell, `--opt=size` | 1.14 MB total | 416 KB | 131 µs | 2–6 µs | 6 s |
 | one bundle, `--opt=size` | 404 KB | 148 KB | 145 µs | 6.1 µs | 7 s |
-| one bundle, `--opt=speed` (emitted) | 723 KB | 194 KB | 45 µs | 4.1 µs | 23 s |
+| one bundle, `--opt=speed` | 723 KB | 194 KB | 45 µs | 4.1 µs | 23 s |
+| one bundle, `--opt=speed` with fuel (emitted) | 747 KB | 195 KB | 46 µs | 5.1 µs | 23 s |
 | Jessie | — | — | 5–7 µs | 0.02 µs | — |
 
 Compiling and instantiating the bundle takes about 4 ms, once per directory. A call is mostly JSON crossing the boundary: `JSON.stringify`, a copy into wasm memory, the Roc decoder, the encoder, then `JSON.parse`.

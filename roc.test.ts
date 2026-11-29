@@ -173,3 +173,34 @@ Deno.test("a Roc computation answers declare, plan and finish, and its module re
   assertEquals(cell({ op: "finish", inputs, outputs: ["1", "2"] }), { long: ["a"], words: 170 });
   await assertRejects(() => import(`file://${dir}/computations/long-articles.js`), Error, "is a Roc cell");
 });
+
+const SPIN = `app [handle] { pf: platform "./platform/main.roc" }
+
+import pf.Pronto
+
+spin : I64, I64 -> I64
+spin = |n, steps| if n == 0 { steps } else { spin(n + 1, steps + 1) }
+
+count : { n : I64 } -> I64
+count = |{ n }| spin(n, 0)
+
+handle = Pronto.pure(count)
+`;
+
+Deno.test("a cell that never finishes is stopped by its fuel, and the bundle serves the next call", async () => {
+  const dir = await app({ "spin.roc": SPIN, "double.roc": DOUBLE });
+  await rocCells(dir);
+  const cells = await rocBundle(await Deno.readFile(`${dir}/shell/handlers/${BUNDLE}`), 200_000);
+  // Counting up from -n reaches zero after n steps; from 1 it never does.
+  assertEquals(cells("spin")({ n: -1000 }), 1000);
+  const small = cells.spent();
+  assertEquals(cells("spin")({ n: -1000 }), 1000);
+  assertEquals(cells.spent(), small, "the same input costs the same fuel");
+  cells("spin")({ n: -2000 });
+  // More turns cost more; how many steps a turn is depends on what --opt unrolled.
+  assertEquals(cells.spent() > small, true, `a loop's turns are steps: ${small} then ${cells.spent()}`);
+  assertThrows(() => cells("spin")({ n: 1 }), RangeError, "Roc fuel limit exceeded (200000 steps)");
+  assertEquals(cells.spent(), 200_000);
+  for (let i = 0; i < 3; i++) assertThrows(() => cells("spin")({ n: 1 }), RangeError, "fuel");
+  assertEquals(cells("double")({ n: 21 }), { doubled: 42 });
+});

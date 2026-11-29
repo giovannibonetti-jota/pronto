@@ -13,6 +13,11 @@ export const BUNDLE = "roc-cells.wasm";
 /** What a bundle may import: none of it reaches the world. */
 export const IMPORTS = ["env.roc_panic", "env.roc_dbg", "env.roc_expect_failed"];
 
+/** The steps a call may take when its caller names no budget: the property
+ * battery's Jessie budget is far smaller; this one only stops a cell that
+ * never would. */
+export const FUEL = 1e9;
+
 /** The entry a module's header names, or null for a module that is no cell. */
 export function cellName(source) {
   if (!source.startsWith(HEADER)) return null;
@@ -25,9 +30,11 @@ export function cellName(source) {
  * cell's. A null field is absent, as `??` reads it; Roc's decoder has
  * `Try(_, [Missing])` for that and no null. A crash in a cell is thrown here,
  * with its message. One instance serves every cell: each call resets its
- * arena, and nothing calls back into JavaScript mid-call.
+ * arena, and nothing calls back into JavaScript mid-call. Every function entry
+ * and loop head spends a step of `fuel` (pronto's roc/fuel.ts put the meter
+ * in); `spent()` is what the last call took.
  */
-export async function rocBundle(bytes) {
+export async function rocBundle(bytes, fuel = FUEL) {
   const module = await WebAssembly.compile(bytes);
   const reached = WebAssembly.Module.imports(module).map((i) => `${i.module}.${i.name}`).filter((i) => !IMPORTS.includes(i));
   if (reached.length > 0) throw new Error(`a Roc bundle imports ${reached.join(", ")}; it may import only ${IMPORTS.join(", ")}`);
@@ -44,13 +51,28 @@ export async function rocBundle(bytes) {
   });
   const x = instance.exports;
   memory = x.memory;
+  if (!(x.pronto_fuel instanceof WebAssembly.Global)) throw new Error("a Roc bundle carries its fuel meter; build it with pronto's roc.ts");
   const encoder = new TextEncoder();
-  return (name) => (input) => {
+  let spent = 0;
+  const cells = (name) => (input) => {
     const bytes = encoder.encode(`${name}\n${JSON.stringify(input, (_, v) => (v === null ? undefined : v))}`);
-    // Writing may grow memory, which detaches the old buffer: view it after.
-    const at = x.pronto_input(bytes.length);
-    new Uint8Array(memory.buffer, at, bytes.length).set(bytes);
-    x.pronto_call(bytes.length);
+    // A trap unwinds past the epilogue that would restore the stack.
+    const stack = x.__stack_pointer.value;
+    x.pronto_fuel.value = fuel;
+    try {
+      // Writing may grow memory, which detaches the old buffer: view it after.
+      const at = x.pronto_input(bytes.length);
+      new Uint8Array(memory.buffer, at, bytes.length).set(bytes);
+      x.pronto_call(bytes.length);
+    } catch (err) {
+      x.__stack_pointer.value = stack;
+      if (x.pronto_fuel.value === 0) throw new RangeError(`Roc fuel limit exceeded (${fuel} steps)`);
+      throw err;
+    } finally {
+      spent = fuel - (x.pronto_fuel.value >>> 0);
+    }
     return JSON.parse(text(x.pronto_output_ptr(), x.pronto_output_len()));
   };
+  cells.spent = () => spent;
+  return cells;
 }

@@ -6,6 +6,7 @@
 // reads a cell's unchanged; the bundle compiles the codec and the runtime once
 // for every cell in the directory.
 import { BUNDLE, HEADER, IMPORTS } from "./roc/cell.js";
+import { meter } from "./roc/fuel.ts";
 
 const PLATFORM = new URL("./roc/platform/", import.meta.url);
 const PLATFORM_FILES = ["main.roc", "Pronto.roc", "host.zig", "targets/wasm32/host.wasm"];
@@ -155,7 +156,7 @@ export async function rocCells(appDir: string): Promise<string[]> {
       // Speed over size: one bundle carries the codec once, and a call is
       // mostly the codec's work (docs/roc.md#numbers).
       await roc(["build", "--target=wasm32", "--opt=speed", "Cells.roc", `--output=${work}/${BUNDLE}`], work);
-      const wasm = await Deno.readFile(`${work}/${BUNDLE}`);
+      const wasm = meter(await Deno.readFile(`${work}/${BUNDLE}`));
       const reached = WebAssembly.Module.imports(new WebAssembly.Module(wasm))
         .map((i) => `${i.module}.${i.name}`)
         .filter((i) => !IMPORTS.includes(i));
