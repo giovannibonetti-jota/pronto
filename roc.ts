@@ -211,3 +211,10 @@ export async function rocCells(appDir: string): Promise<string[]> {
   }
   return built.sort();
 }
+
+// A watch session syncs a rebuilt bundle like any static (docs/pronto-hmr.md),
+// and compiles nothing: `deno run -A roc.ts <appDir>` rebuilds the cells alone.
+if (import.meta.main) {
+  if (Deno.args.length !== 1) throw new Error("usage: roc.ts <appDir>");
+  console.log((await rocCells(Deno.args[0])).join("\n"));
+}

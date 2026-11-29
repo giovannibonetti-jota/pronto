@@ -42,6 +42,8 @@ The writer refuses:
 - A cell module whose `.roc` is gone, or a bundle with no app left.
 - A bundle that imports anything other than `env.roc_panic`, `env.roc_dbg` and `env.roc_expect_failed`.
 
+During `launch --watch`, a cell's `.roc` is not compiled on save, since Pronto HMR compiles nothing ([[pronto-hmr]]). `deno run -A <pronto>/roc.ts <appDir>` rebuilds the cells on their own, and the watch syncs the new `roc-cells.wasm` like any other static file.
+
 ## Fuel
 
 After the build, `roc/fuel.ts` rewrites the bundle so that every function entry and every loop head spends one step of an exported mutable i32 global, `pronto_fuel`. A step taken at zero traps. `rocBundle(bytes, fuel)` sets the budget before each call (default `FUEL`, 10⁹, a limit for cells that never finish), throws `RangeError: Roc fuel limit exceeded (<n> steps)` on the trap, restores the stack pointer, and keeps serving later calls; `spent()` is the last call's cost. The meter is in the bytes, so a call costs the same steps in every engine, and identical inputs cost identical fuel.
