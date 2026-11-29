@@ -27,7 +27,8 @@ export function cellName(source) {
 
 // Wire (roc/platform/Wire.roc): a tag byte and its body. 0 null, 1 false,
 // 2 true, 3 number (its text), 5 string, 6 list (count, items), 7 object
-// (count, then each key's text and value). A text is its UTF-8 length and
+// (count, then each key's text and value), 8 object with hidden fields
+// (their count, each one's position, key and value, then a 7's body). A text is its UTF-8 length and
 // bytes; a count is base-64 digits, least significant first, 64 + d
 // continuing. Every structural byte is ASCII, so the bytes stay a Str.
 const utf8 = new TextEncoder();
@@ -66,13 +67,19 @@ const putText = (s) => {
   buf.copyWithin(at, start + 8, start + 8 + written);
   at += written;
 };
-// What JSON.stringify keeps, with the replacer the cells had: a null field
-// and a `$` key are absent, and a null or unencodable item is null.
-const skipped = (v) => v === null || v === undefined || typeof v === "function" || typeof v === "symbol";
+// What JSON.stringify keeps: an unencodable field is absent and an
+// unencodable item null, and so is a NaN or an infinity. A null field and a
+// `$` key (the sync layer's bookkeeping on a row: `$synced`, `$key`, …) cross
+// hidden, under tag 8: a Value reads them where they stood, and a record or a
+// dict finds them absent.
+const dropped = (v) => v === undefined || typeof v === "function" || typeof v === "symbol";
+const json = (v) => (v !== null && typeof v === "object" && typeof v.toJSON === "function" ? v.toJSON() : v);
+const isNull = (v) => v === null || (typeof v === "number" && !Number.isFinite(v));
+const hidden = ([k, v]) => k[0] === "$" || isNull(v);
 const put = (v) => {
-  if (v !== null && typeof v === "object" && typeof v.toJSON === "function") v = v.toJSON();
+  v = json(v);
   room(1);
-  if (skipped(v) || (typeof v === "number" && !Number.isFinite(v))) buf[at++] = 0;
+  if (dropped(v) || isNull(v)) buf[at++] = 0;
   else if (v === false) buf[at++] = 1;
   else if (v === true) buf[at++] = 2;
   else if (typeof v === "number") {
@@ -86,12 +93,28 @@ const put = (v) => {
     putCount(v.length);
     for (let i = 0; i < v.length; i++) put(v[i]);
   } else {
-    buf[at++] = 7;
-    const keys = Object.keys(v).filter((k) => k[0] !== "$" && !skipped(v[k]));
-    putCount(keys.length);
-    for (const k of keys) {
+    const fields = [];
+    for (const k of Object.keys(v)) {
+      const field = json(v[k]);
+      if (!dropped(field)) fields.push([k, field]);
+    }
+    const shown = fields.filter((f) => !hidden(f));
+    if (shown.length < fields.length) {
+      buf[at++] = 8;
+      putCount(fields.length - shown.length);
+      fields.forEach((f, i) => {
+        if (!hidden(f)) return;
+        putCount(i);
+        putText(f[0]);
+        put(f[1]);
+      });
+    } else {
+      buf[at++] = 7;
+    }
+    putCount(shown.length);
+    for (const [k, f] of shown) {
       putText(k);
-      put(v[k]);
+      put(f);
     }
   }
 };
