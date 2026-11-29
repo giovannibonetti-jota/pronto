@@ -1,0 +1,146 @@
+import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import { rocCells } from "./roc.ts";
+import { cellBytes, rocCell } from "./roc/cell.js";
+import { jessieFacts } from "./jessie.ts";
+
+// Snapcards' count-step, as Jessie: the expectations below are its answers,
+// not the cell's.
+const jessie = ({ context, event }: any, params: any) => {
+  const held = Number(context.items[0]?.card_count ?? 5);
+  const typed = String(event.value ?? "").trim();
+  const asked = params.delta === 0 ? (typed === "" ? NaN : Number(typed)) : held + params.delta;
+  return Number.isFinite(asked) ? Math.min(20, Math.max(1, Math.round(asked))) : held;
+};
+
+const COUNT_STEP = `app [handle] { pf: platform "./platform/main.roc" }
+
+import pf.Pronto
+
+Input : {
+    context : { items : List({ card_count : Try(I64, [Missing]) }) },
+    event : { value : Try(Str, [Missing]) },
+    params : { delta : I64 },
+}
+
+count_step : Input -> I64
+count_step = |{ context, event, params }| {
+    held = match List.first(context.items) {
+        Ok({ card_count: Ok(n) }) => n
+        _ => 5
+    }
+    asked = if params.delta == 0 {
+        match event.value {
+            Ok(text) => typed(text)
+            Err(Missing) => Err(Missing)
+        }
+    } else {
+        Ok(held + params.delta)
+    }
+    match asked {
+        Ok(n) => n.max(1).min(20)
+        Err(_) => held
+    }
+}
+
+typed : Str -> Try(I64, [BadNumStr, OutOfRange])
+typed = |text| Dec.round_to_i64_try(Dec.from_str(Str.trim(text))?)
+
+handle = Pronto.pure(count_step)
+
+expect count_step({ context: { items: [] }, event: { value: Err(Missing) }, params: { delta: 1 } }) == 6
+`;
+
+async function app(files: Record<string, string>): Promise<string> {
+  const dir = await Deno.makeTempDir();
+  await Deno.mkdir(`${dir}/shell/handlers`, { recursive: true });
+  for (const [name, text] of Object.entries(files)) await Deno.writeTextFile(`${dir}/shell/handlers/${name}`, text);
+  return dir;
+}
+
+Deno.test("a Roc handler answers as the Jessie it replaces, through its emitted module", async () => {
+  const dir = await app({ "count-step.roc": COUNT_STEP });
+  assertEquals(await rocCells(dir), ["shell/handlers/count-step.js"]);
+  const stub = await Deno.readTextFile(`${dir}/shell/handlers/count-step.js`);
+  const cell = await rocCell(cellBytes(stub));
+  for (
+    const [context, event, params] of [
+      [{ items: [{ card_count: 20 }] }, {}, { delta: 1 }],
+      [{ items: [{ card_count: 1 }] }, {}, { delta: -1 }],
+      [{ items: [] }, {}, { delta: -1 }],
+      [{ items: [{ card_count: 7 }] }, { value: " 4.6 " }, { delta: 0 }],
+      [{ items: [{ card_count: 7 }] }, { value: "-3" }, { delta: 0 }],
+      [{ items: [{ card_count: 7 }] }, { value: "abc" }, { delta: 0 }],
+      [{ items: [{ card_count: 9 }] }, { value: null }, { delta: 0 }],
+      [{ items: [{ card_count: 9 }] }, { value: "  " }, { delta: 0 }],
+    ]
+  ) {
+    assertEquals(cell({ context, event, params }), jessie({ context, event }, params), JSON.stringify({ context, event, params }));
+  }
+  // The body is a handler a terminal without cells loads and refuses to run.
+  assertEquals(jessieFacts(stub, "handler"), { references: [], completion: "arrow" });
+  const body = stub.split("\n").slice(2).join("\n");
+  assertStringIncludes(String(await Promise.resolve().then(() => (0, eval)(body)({ context: {}, event: {} }, {})).catch((e) => e)), "is a Roc cell");
+});
+
+Deno.test("a cell whose input does not decode crashes, naming the field", async () => {
+  const dir = await app({ "count-step.roc": COUNT_STEP });
+  await rocCells(dir);
+  const cell = await rocCell(cellBytes(await Deno.readTextFile(`${dir}/shell/handlers/count-step.js`)));
+  let error = "";
+  try {
+    cell({ context: { items: [] }, event: {} });
+  } catch (e) {
+    error = String(e);
+  }
+  assertStringIncludes(error, "params");
+});
+
+Deno.test("a program roc would still build is refused when it does not check or its expects fail", async () => {
+  // roc build writes a module for both, which crashes or lies when called.
+  const typo = await app({ "count-step.roc": COUNT_STEP.replace("n.max(1)", "n.clamp(1)") });
+  await assertRejects(() => rocCells(typo), Error, "clamp");
+  const wrong = await app({ "count-step.roc": COUNT_STEP.replace("== 6", "== 7") });
+  await assertRejects(() => rocCells(wrong), Error, "roc test");
+});
+
+Deno.test("a handler is Roc or Jessie, and a cell outlives no source", async () => {
+  const both = await app({ "count-step.roc": COUNT_STEP, "count-step.js": "({ context }) => 1;\n" });
+  await assertRejects(() => rocCells(both), Error, "written twice");
+  const dir = await app({ "count-step.roc": COUNT_STEP });
+  await rocCells(dir);
+  await Deno.remove(`${dir}/shell/handlers/count-step.roc`);
+  await assertRejects(() => rocCells(dir), Error, "which is gone");
+});
+
+const LONG_ARTICLES = `app [handle] { pf: platform "./platform/main.roc" }
+
+import pf.Pronto
+
+Inputs : { article : List({ id : Str, words : U64 }) }
+
+plan : Inputs, U64, List(Str) -> List({ wasm : Str, input : Str })
+plan = |{ article }, _seed, outputs| if List.is_empty(outputs) { article.map(|a| { wasm: "count", input: a.id }) } else { [] }
+
+finish : Inputs, List(Str) -> { long : List(Str), words : U64 }
+finish = |{ article }, _outputs| { long: article.keep_if(|a| a.words > 100).map(|a| a.id), words: article.fold(0, |sum, a| sum + a.words) }
+
+queries : Dict(Str, Str)
+queries = Dict.empty()
+
+handle = Pronto.computation({ reads: ["article"], queries, plan, finish })
+`;
+
+Deno.test("a Roc computation answers declare, plan and finish, and its module refuses an import", async () => {
+  const dir = await Deno.makeTempDir();
+  await Deno.mkdir(`${dir}/computations`);
+  await Deno.writeTextFile(`${dir}/computations/long-articles.roc`, LONG_ARTICLES);
+  assertEquals(await rocCells(dir), ["computations/long-articles.js"]);
+  const stub = await Deno.readTextFile(`${dir}/computations/long-articles.js`);
+  const cell = await rocCell(cellBytes(stub));
+  const inputs = { article: [{ id: "a", words: 150 }, { id: "b", words: 20 }] };
+  assertEquals(cell({ op: "declare" }), { reads: ["article"], queries: {} });
+  assertEquals(cell({ op: "plan", inputs, seed: 7, outputs: [] }), [{ wasm: "count", input: "a" }, { wasm: "count", input: "b" }]);
+  assertEquals(cell({ op: "plan", inputs, seed: 7, outputs: ["1", "2"] }), []);
+  assertEquals(cell({ op: "finish", inputs, outputs: ["1", "2"] }), { long: ["a"], words: 170 });
+  await assertRejects(() => import(`file://${dir}/computations/long-articles.js`), Error, "is a Roc cell");
+});
