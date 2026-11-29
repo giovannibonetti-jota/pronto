@@ -138,41 +138,41 @@ url = "https://github.com/bonisoft3/mecha/releases/download/v0.36.2/mecha-window
 url_api = "https://api.github.com/repos/bonisoft3/mecha/releases/assets/806245239"
 
 [[tools."github:bonisoft3/omnishell"]]
-version = "0.38.3-roc.1"
+version = "0.38.3-roc.2"
 backend = "github:bonisoft3/omnishell"
-specifiers = ["0.38.3-roc.1"]
+specifiers = ["0.38.3-roc.2"]
 
 [tools."github:bonisoft3/omnishell"."platforms.linux-arm64"]
-checksum = "sha256:f57bfacd30d47634c27951fab436fa56da833f27a9569a5680faa44c67eab495"
-url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.1/omnishell-linux-arm64.tar.gz"
+checksum = "sha256:7674d94a6f62e66bbb0c0b95d5398591e160e7a93317dbad2696106bd7e12d20"
+url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.2/omnishell-linux-arm64.tar.gz"
 
 [tools."github:bonisoft3/omnishell"."platforms.linux-arm64-musl"]
-checksum = "sha256:f57bfacd30d47634c27951fab436fa56da833f27a9569a5680faa44c67eab495"
-url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.1/omnishell-linux-arm64.tar.gz"
+checksum = "sha256:7674d94a6f62e66bbb0c0b95d5398591e160e7a93317dbad2696106bd7e12d20"
+url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.2/omnishell-linux-arm64.tar.gz"
 
 [tools."github:bonisoft3/omnishell"."platforms.linux-x64"]
-checksum = "sha256:f57bfacd30d47634c27951fab436fa56da833f27a9569a5680faa44c67eab495"
-url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.1/omnishell-linux-x64.tar.gz"
+checksum = "sha256:7674d94a6f62e66bbb0c0b95d5398591e160e7a93317dbad2696106bd7e12d20"
+url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.2/omnishell-linux-x64.tar.gz"
 
 [tools."github:bonisoft3/omnishell"."platforms.linux-x64-musl"]
-checksum = "sha256:f57bfacd30d47634c27951fab436fa56da833f27a9569a5680faa44c67eab495"
-url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.1/omnishell-linux-x64.tar.gz"
+checksum = "sha256:7674d94a6f62e66bbb0c0b95d5398591e160e7a93317dbad2696106bd7e12d20"
+url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.2/omnishell-linux-x64.tar.gz"
 
 [tools."github:bonisoft3/omnishell"."platforms.macos-arm64"]
-checksum = "sha256:f57bfacd30d47634c27951fab436fa56da833f27a9569a5680faa44c67eab495"
-url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.1/omnishell-macos-arm64.tar.gz"
+checksum = "sha256:7674d94a6f62e66bbb0c0b95d5398591e160e7a93317dbad2696106bd7e12d20"
+url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.2/omnishell-macos-arm64.tar.gz"
 
 [tools."github:bonisoft3/omnishell"."platforms.macos-x64"]
-checksum = "sha256:f57bfacd30d47634c27951fab436fa56da833f27a9569a5680faa44c67eab495"
-url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.1/omnishell-macos-x64.tar.gz"
+checksum = "sha256:7674d94a6f62e66bbb0c0b95d5398591e160e7a93317dbad2696106bd7e12d20"
+url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.2/omnishell-macos-x64.tar.gz"
 
 [tools."github:bonisoft3/omnishell"."platforms.windows-arm64"]
-checksum = "sha256:f57bfacd30d47634c27951fab436fa56da833f27a9569a5680faa44c67eab495"
-url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.1/omnishell-windows-arm64.tar.gz"
+checksum = "sha256:7674d94a6f62e66bbb0c0b95d5398591e160e7a93317dbad2696106bd7e12d20"
+url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.2/omnishell-windows-arm64.tar.gz"
 
 [tools."github:bonisoft3/omnishell"."platforms.windows-x64"]
-checksum = "sha256:f57bfacd30d47634c27951fab436fa56da833f27a9569a5680faa44c67eab495"
-url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.1/omnishell-windows-x64.tar.gz"
+checksum = "sha256:7674d94a6f62e66bbb0c0b95d5398591e160e7a93317dbad2696106bd7e12d20"
+url = "https://github.com/giovannibonetti-jota/omnishell/releases/download/0.38.3-roc.2/omnishell-windows-x64.tar.gz"
 
 [[tools."github:bonisoft3/pronto"]]
 version = "1.19.8"
