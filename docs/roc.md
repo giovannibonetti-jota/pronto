@@ -23,6 +23,8 @@ expect count_step(...) == 6
 
 `Pronto.computation({ reads, queries, plan, finish })` answers the compute service's declare, plan and finish requests.
 
+Writing one: [[roc-language]] has the Roc 0.1 names and traps a cell runs into, each checked in `roc/idioms.roc`.
+
 ## What `generate` emits
 
 `roc.ts` runs in the writer before anything reads the handlers. For each directory that holds Roc apps:

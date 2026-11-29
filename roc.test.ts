@@ -317,6 +317,15 @@ Deno.test("a cell of any shape sees null fields and $ keys where they stood, and
   }
 });
 
+// docs/roc-language.md quotes this file: each claim it makes is an expect.
+Deno.test("the language notes for cell authors still check and their expects hold", async () => {
+  const dir = await app({ "idioms.roc": await Deno.readTextFile(new URL("./roc/idioms.roc", import.meta.url)) });
+  await rocCells(dir);
+  const { cell } = await load(dir, "shell/handlers/idioms.js");
+  assertEquals(cell({ event: { type: "click" }, params: { deck_id: "d" } }), { kind: "click", deck: "d" });
+  assertEquals(cell({ params: { deck_id: "d" } }), { kind: "", deck: "d" });
+});
+
 Deno.test("a bundle is rebuilt only when what it was built from changes", async () => {
   const dir = await app({ "double.roc": DOUBLE });
   await rocCells(dir);
