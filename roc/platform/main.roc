@@ -1,6 +1,6 @@
 platform ""
     requires {} { handle : Str -> Str }
-    exposes [Pronto]
+    exposes [Pronto, Text, Value]
     packages {}
     provides { "roc_handle": handle_for_host }
     hosted {}
@@ -13,6 +13,8 @@ platform ""
     }
 
 import Pronto
+import Text
+import Value
 
 handle_for_host : Str -> Str
 handle_for_host = handle

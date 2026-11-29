@@ -3,6 +3,10 @@
 ## bytes are still a valid Str. roc/cell.js writes and reads the other side.
 ##   0 null · 1 false · 2 true · 3 number (count, ASCII digits)
 ##   5 string (count, UTF-8) · 6 list (count, items) · 7 object (count, then key string bodies and values)
+##   8 object with hidden fields, the null ones and those whose key starts with
+##     `$` (the sync layer's bookkeeping on a row): their count, each one's
+##     position among all the fields, key and value, then the rest as a 7's
+##     body. A record or a dict reads only the rest; a Value reads them all.
 ## A count is base-64 digits, least significant first: 64 + d continues, d ends.
 Wire := [Default].{
     parse : Str -> Try(a, [BadWire(Str)])
@@ -55,12 +59,29 @@ Wire := [Default].{
         } else if tag == 6 {
             n = Wire.count(body)?
             Wire.skip_items(n.rest, n.value, 0)
-        } else if tag == 7 {
-            n = Wire.count(body)?
+        } else if tag == 7 or tag == 8 {
+            n = Wire.count(Wire.past_hidden(body, tag)?)?
             Wire.skip_entries(n.rest, n.value)
         } else {
             Err(BadWire("unknown tag"))
         }
+    }
+
+    ## An object's body past its hidden fields, which only a Value reads.
+    past_hidden : { bytes : List(U8), at : U64 }, U8 -> Try({ bytes : List(U8), at : U64 }, [BadWire(Str)])
+    past_hidden = |s, tag| if tag == 7 { Ok(s) } else {
+        m = Wire.count(s)?
+        Wire.skip_hidden(m.rest, m.value)
+    }
+
+    skip_hidden : { bytes : List(U8), at : U64 }, U64 -> Try({ bytes : List(U8), at : U64 }, [BadWire(Str)])
+    skip_hidden = |s, m| if m == 0 { Ok(s) } else { Wire.skip_hidden(Wire.skip(Wire.text(Wire.count(s)?.rest)?.rest)?, m - 1) }
+
+    ## An object's count of fields that are not hidden, at its entries.
+    object : { bytes : List(U8), at : U64 } -> Try({ value : U64, rest : { bytes : List(U8), at : U64 } }, [BadWire(Str)])
+    object = |s| {
+        tag = Wire.byte(s)?
+        if tag == 7 or tag == 8 { Wire.count(Wire.past_hidden({ bytes: s.bytes, at: s.at + 1 }, tag)?) } else { Err(BadWire("expected an object")) }
     }
 
     skip_items : { bytes : List(U8), at : U64 }, U64, U64 -> Try({ bytes : List(U8), at : U64 }, [BadWire(Str)])
@@ -117,7 +138,7 @@ Wire := [Default].{
 
     parse_record_start : Wire, { bytes : List(U8), at : U64 } -> Try([Counted({ len : U64, rest : { bytes : List(U8), at : U64 } }), Uncounted({ bytes : List(U8), at : U64 })], [BadWire(Str)])
     parse_record_start = |_, s| {
-        n = Wire.count(Wire.tagged(s, 7, "an object")?)?
+        n = Wire.object(s)?
         Ok(Counted({ len: n.value, rest: n.rest }))
     }
 
@@ -131,7 +152,7 @@ Wire := [Default].{
 
     parse_dict_start : Wire, { bytes : List(U8), at : U64 } -> Try([Counted({ len : U64, rest : { bytes : List(U8), at : U64 } }), Uncounted({ bytes : List(U8), at : U64 })], [BadWire(Str)])
     parse_dict_start = |_, s| {
-        n = Wire.count(Wire.tagged(s, 7, "an object")?)?
+        n = Wire.object(s)?
         Ok(Counted({ len: n.value, rest: n.rest }))
     }
 
