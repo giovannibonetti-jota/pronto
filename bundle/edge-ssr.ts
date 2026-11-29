@@ -350,6 +350,9 @@ ${images ? '    const image = await edgeImage(request, env, caches.default, ctx,
       './jessie.js': rel(path.join(server, 'worker-roles.ts')),
       '@omnishell/jessie-startup': './renderer/jessie-startup.js',
       '@omnishell/release-roles': './renderer/roles.json',
+      // A Roc cell's bundle, compiled at deploy (prepare-worker.ts).
+      './roc-cell.js': rel(path.join(server, 'worker-roc-cell.js')),
+      '@omnishell/roc-bundles': './renderer/roc-bundles.js',
       linkedom: rel(path.join(server, 'worker/node_modules/linkedom/esm/index.js')),
     },
   }, null, 2) + '\n')

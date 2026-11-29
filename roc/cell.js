@@ -174,8 +174,8 @@ export function readWire(bytes) {
 }
 
 /**
- * A bundle's cells, by name: each takes a JSON-able value and answers the
- * cell's, both crossing in Wire. A null field is absent, as `??` reads it; Roc's decoder has
+ * A bundle's cells, by name, from its bytes or its compiled module: each takes
+ * a JSON-able value and answers the cell's, both crossing in Wire. A null field is absent, as `??` reads it; Roc's decoder has
  * `Try(_, [Missing])` for that and no null. A `$` key is the sync layer's
  * bookkeeping on a row (`$synced`, `$key`, …), no column of it, and is
  * absent too: a row read as `Dict(Str, Str)` would otherwise not decode. A crash in a cell is thrown here,
@@ -185,7 +185,9 @@ export function readWire(bytes) {
  * in); `spent()` is what the last call took.
  */
 export async function rocBundle(bytes, fuel = FUEL) {
-  const module = await WebAssembly.compile(bytes);
+  // A host that compiles no code at run time (a Cloudflare Worker) hands
+  // over the module it compiled at deploy.
+  const module = bytes instanceof WebAssembly.Module ? bytes : await WebAssembly.compile(bytes);
   const reached = WebAssembly.Module.imports(module).map((i) => `${i.module}.${i.name}`).filter((i) => !IMPORTS.includes(i));
   if (reached.length > 0) throw new Error(`a Roc bundle imports ${reached.join(", ")}; it may import only ${IMPORTS.join(", ")}`);
   let memory;
@@ -224,4 +226,12 @@ export async function rocBundle(bytes, fuel = FUEL) {
   };
   cells.spent = () => spent;
   return cells;
+}
+
+/** The cells of the bundle at `url`, fetched and compiled. */
+export function loadBundle(url) {
+  return fetch(url).then((res) => {
+    if (!res.ok) throw new Error(`${res.status} fetching ${url}`);
+    return res.arrayBuffer();
+  }).then((bytes) => rocBundle(bytes));
 }
