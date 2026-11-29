@@ -22,10 +22,11 @@ jobs:
       - uses: cue-lang/setup-cue@v1.0.1
         with:
           version: 'v0.18.0'
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      # Logs in to ghcr.io with the job's token.
+      - uses: imjasonh/setup-crane@v0.4
       - run: cue mod tidy --check
-      - run: cue mod publish "$VERSION"
+      # cue mod publish uploads the 7 MB module in one request, which ghcr.io
+      # refuses; crane uploads it in chunks.
+      - run: |
+          cue mod publish --out oci "$VERSION"
+          crane push oci "ghcr.io/giovannibonetti-jota/cue/github.com/bonisoft3/pronto:$VERSION"
