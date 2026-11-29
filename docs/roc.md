@@ -68,6 +68,7 @@ The platform's host (`roc/platform/host.zig`, built into the checked-in `host.wa
 | --- | --- | --- |
 | omnishell (`interpreter/screen.js`) | `evaluateRole` in SES | the route's bundle, called `({context, event}, params)` |
 | omnishell `check-handlers` | loads the module | also instantiates the bundle and finds the entry |
+| omnishell server renderer (edge SSR) | compiled at startup | the bundle imported compiled at deploy (`roc-bundles.js`); a Worker cannot compile wasm at run time |
 | mecha compute | `cage.ts`, SES worker | `cell.ts`, a worker with no permissions |
 
 A Roc cell is endowed with nothing. A computation that needs Crypto, Pdf and so on stays Jessie.
