@@ -15,7 +15,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     env:
-      VERSION: v1.19.9-roc.2
+      VERSION: v1.19.9-roc.3
       CUE_REGISTRY: github.com/bonisoft3/pronto=ghcr.io/giovannibonetti-jota/cue,github.com/bonisoft3/omnishell=ghcr.io/giovannibonetti-jota/cue,registry.cue.works
     steps:
       - uses: actions/checkout@v4
