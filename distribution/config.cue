@@ -6,7 +6,7 @@ import (
 	saycfg "github.com/bonisoft3/sayt:say"
 )
 
-#Version:     "1.19.8"
+#Version:     "1.19.9-roc.1"
 #SaytVersion: "0.49.2"
 
 // Checkout-only modules: the compiler's test fixtures read omnishell beside
@@ -170,11 +170,15 @@ import (
 			github:              {slsa: false, github_attestations: false}
 			aqua:                {github_attestations: false, cosign: false, slsa: false, minisign: false}
 		}
+		// The forks' CUE modules (giovannibonetti-jota/{pronto,omnishell},
+		// fork-release and publish-cue) are on ghcr.io; nothing else is.
+		env: CUE_REGISTRY: "github.com/bonisoft3/pronto=ghcr.io/giovannibonetti-jota/cue,github.com/bonisoft3/omnishell=ghcr.io/giovannibonetti-jota/cue,registry.cue.works"
 		tools: P.tools
 	}
 	miseHost: {
 		...
 		settings: P.mise.settings
+		env:      P.mise.env
 		if len(P.hostToolAliases) > 0 {tool_alias: P.hostToolAliases}
 		tools: P.hostTools
 	}

@@ -14,7 +14,7 @@ import (
 	toolchain "github.com/bonisoft3/omnishell/toolchain"
 )
 
-#Version: "0.38.2"
+#Version: "0.38.3-roc.1"
 
 #Tools: {
 	...
