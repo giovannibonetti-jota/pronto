@@ -204,3 +204,22 @@ Deno.test("a cell that never finishes is stopped by its fuel, and the bundle ser
   for (let i = 0; i < 3; i++) assertThrows(() => cells("spin")({ n: 1 }), RangeError, "fuel");
   assertEquals(cells("double")({ n: 21 }), { doubled: 42 });
 });
+
+const COLUMNS = `app [handle] { pf: platform "./platform/main.roc" }
+
+import pf.Pronto
+
+columns : { rows : List(Dict(Str, Str)) } -> List(Str)
+columns = |{ rows }| rows.map(|row| Str.join_with(Dict.keys(row), ","))
+
+handle = Pronto.pure(columns)
+`;
+
+Deno.test("a row read as a dictionary decodes without the sync layer's bookkeeping", async () => {
+  const dir = await app({ "columns.roc": COLUMNS });
+  await rocCells(dir);
+  const { cell } = await load(dir, "shell/handlers/columns.js");
+  // The shape a synced TanStack DB row reaches a handler in.
+  const row = { id: "a", label: "Av. Paulista", $synced: true, $origin: "remote", $key: "a", $collectionId: "place_suggestion", region: null };
+  assertEquals(cell({ rows: [row] }), ["id,label"]);
+});

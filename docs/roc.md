@@ -19,7 +19,7 @@ handle = Pronto.pure(count_step)
 expect count_step(...) == 6
 ```
 
-`Pronto.pure(f)` decodes the call's JSON, `{ context, event, params }`, into the type `f` takes, and encodes `f`'s answer back. A field that is absent or `null` decodes as `Err(Missing)` when its type is `Try(_, [Missing])`. Any other mismatch crashes, and the crash names the field. `Pronto.computation({ reads, queries, plan, finish })` answers the compute service's declare, plan and finish requests.
+`Pronto.pure(f)` decodes the call's JSON, `{ context, event, params }`, into the type `f` takes, and encodes `f`'s answer back. A field that is absent or `null` decodes as `Err(Missing)` when its type is `Try(_, [Missing])`. Keys starting with `$` are dropped before the call: they are the sync layer's bookkeeping on a row (`$synced`, `$key`, and so on), not columns, and a row read as `Dict(Str, Str)` could not decode them. Any other mismatch crashes: a missing field is named, but Roc 0.1 reports a value of the wrong type as `Invalid JSON`, naming nothing. `Pronto.computation({ reads, queries, plan, finish })` answers the compute service's declare, plan and finish requests.
 
 ## What `generate` emits
 
@@ -80,8 +80,10 @@ A Roc cell is endowed with nothing. A computation that needs Crypto, Pdf and so 
 zig build-obj -target wasm32-freestanding -O ReleaseSmall -fno-entry roc/platform/host.zig -femit-bin=roc/platform/targets/wasm32/host.wasm
 ```
 
-## Not yet
+## Serving
 
-- Browser CSP: compiling wasm needs `'wasm-unsafe-eval'` (or the existing `'unsafe-eval'`, which the terminal policy already grants).
+The bundle is a static file of the app's (`_rocStatics` in its `program.cue`), so the release addresses it like any other: `_immutable-<sha256>-roc-cells.wasm`, served as `application/wasm` and immutable, and kept by the offline service worker on first fetch. omnishell's `prefetchScreen` also asks for the bundle beside a cell it prefetches, so a screen reached offline finds it cached. Compiling it needs `'unsafe-eval'` or `'wasm-unsafe-eval'` in `script-src`; the terminal policy already grants the former. The loader, `interpreter/roc-cell.js`, is among the omnishell modules a release ships (`terminal.cue`).
+
+## Not yet
 - Folds, adapters, renderers, mecha reducer steps and database functions (pljs) remain Jessie only.
 - Composed machine handlers (`create_set.js` and similar) are emitted by pronto as Jessie.

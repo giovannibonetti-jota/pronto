@@ -28,7 +28,9 @@ export function cellName(source) {
 /**
  * A bundle's cells, by name: each takes a JSON-able value and answers the
  * cell's. A null field is absent, as `??` reads it; Roc's decoder has
- * `Try(_, [Missing])` for that and no null. A crash in a cell is thrown here,
+ * `Try(_, [Missing])` for that and no null. A `$` key is the sync layer's
+ * bookkeeping on a row (`$synced`, `$key`, …), no column of it, and is
+ * absent too: a row read as `Dict(Str, Str)` would otherwise not decode. A crash in a cell is thrown here,
  * with its message. One instance serves every cell: each call resets its
  * arena, and nothing calls back into JavaScript mid-call. Every function entry
  * and loop head spends a step of `fuel` (pronto's roc/fuel.ts put the meter
@@ -55,7 +57,7 @@ export async function rocBundle(bytes, fuel = FUEL) {
   const encoder = new TextEncoder();
   let spent = 0;
   const cells = (name) => (input) => {
-    const bytes = encoder.encode(`${name}\n${JSON.stringify(input, (_, v) => (v === null ? undefined : v))}`);
+    const bytes = encoder.encode(`${name}\n${JSON.stringify(input, (k, v) => (v === null || k.startsWith("$") ? undefined : v))}`);
     // A trap unwinds past the epilogue that would restore the stack.
     const stack = x.__stack_pointer.value;
     x.pronto_fuel.value = fuel;
