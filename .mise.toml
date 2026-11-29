@@ -40,3 +40,19 @@ linux-arm64-musl = { url = 'https://github.com/duckdb/duckdb/releases/download/v
 macos-arm64 = { url = 'https://github.com/duckdb/duckdb/releases/download/v{{ version }}/duckdb_cli-osx-arm64.zip' }
 macos-x64 = { url = 'https://github.com/duckdb/duckdb/releases/download/v{{ version }}/duckdb_cli-osx-amd64.zip' }
 windows-x64 = { url = 'https://github.com/duckdb/duckdb/releases/download/v{{ version }}/duckdb_cli-windows-amd64.zip' }
+
+# Compiles Roc cells (roc.ts, docs/roc.md). 0.1.0 is tagged at ee83568 without
+# release assets; 0.1.0-RC2 is the release built from that commit. Spelled per
+# platform because the asset names follow no template; mise.lock's entries are
+# written by hand, as duckdb's are.
+[tools."http:roc"]
+version = "0.1.0"
+
+[tools."http:roc".platforms]
+linux-x64 = { url = 'https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-linux_x86_64-0.1.0-RC2.tar.gz' }
+linux-arm64 = { url = 'https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-linux_arm64-0.1.0-RC2.tar.gz' }
+linux-x64-musl = { url = 'https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-linux_x86_64-0.1.0-RC2.tar.gz' }
+linux-arm64-musl = { url = 'https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-linux_arm64-0.1.0-RC2.tar.gz' }
+macos-arm64 = { url = 'https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-macos_apple_silicon-0.1.0-RC2.tar.gz' }
+macos-x64 = { url = 'https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-macos_x86_64-0.1.0-RC2.tar.gz' }
+windows-x64 = { url = 'https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-windows_x86_64-0.1.0-RC2.zip' }
