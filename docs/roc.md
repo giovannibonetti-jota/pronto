@@ -19,7 +19,7 @@ handle = Pronto.pure(count_step)
 expect count_step(...) == 6
 ```
 
-`Pronto.pure(f)` reads the call's input, `{ context, event, params }`, from [Wire](#wire) into the type `f` takes, and writes `f`'s answer back in Wire. A field that is absent or `null` decodes as `Err(Missing)` when its type is `Try(_, [Missing])`. Keys starting with `$` are dropped before the call: they are the sync layer's bookkeeping on a row (`$synced`, `$key`, and so on), not columns, and a row read as `Dict(Str, Str)` could not decode them. Any other mismatch crashes: a missing field is named, and a value of the wrong type is named by the type expected (`expected a string`), not by its field. `shell/handlers/Rows.roc` gives a record per entity of the schema, as the last generation wrote it to `shell/shell.json`: a cell writes `List(Rows.DeliveryDraft)` instead of restating the columns. A column that may be absent is `Try(_, [Missing])`. A column whose type Roc does not decode here (json, for one), or whose name is not a Roc field name, is left out, and the decoder ignores it. A schema change reaches `Rows.roc` on the next `generate`, since cells are built before emission.
+`Pronto.pure(f)` reads the call's input, `{ context, event, params }`, from [Wire](#wire) into the type `f` takes, and writes `f`'s answer back in Wire. A field that is absent or `null` decodes as `Err(Missing)` when its type is `Try(_, [Missing])`. A record or a dict does not see keys starting with `$`: they are the sync layer's bookkeeping on a row (`$synced`, `$key`, and so on), not columns, and a row read as `Dict(Str, Str)` could not decode them. A cell that reads a value of any shape takes a [Value](#value), which sees them. Any other mismatch crashes: a missing field is named, and a value of the wrong type is named by the type expected (`expected a string`), not by its field. `shell/handlers/Rows.roc` gives a record per entity of the schema, as the last generation wrote it to `shell/shell.json`: a cell writes `List(Rows.DeliveryDraft)` instead of restating the columns. A column that may be absent is `Try(_, [Missing])`. A column whose type Roc does not decode here (json, for one), or whose name is not a Roc field name, is left out, and the decoder ignores it. A schema change reaches `Rows.roc` on the next `generate`, since cells are built before emission.
 
 `Pronto.computation({ reads, queries, plan, finish })` answers the compute service's declare, plan and finish requests.
 
@@ -28,7 +28,7 @@ expect count_step(...) == 6
 `roc.ts` runs in the writer before anything reads the handlers. For each directory that holds Roc apps:
 
 1. Each app gets `roc check` and `roc test` as written, so an error names the author's file.
-2. All the apps are compiled into one `roc-cells.wasm` in that directory (`--opt=speed`, about 18 s for Snapcards' nine cells, which `roc build` does not cache). The bundle carries a `pronto-inputs` custom section, the SHA-256 of the Roc version, the platform, the shared modules and the generated sources; when they are unchanged, the build is skipped (0.1 s instead of 19 s). Each app becomes a type module (`count-step.roc` becomes `CellCountStep`), and a generated app dispatches to them: a call is the cell's name, a newline, and its input in Wire.
+2. All the apps are compiled into one `roc-cells.wasm` in that directory (`--opt=speed`, about 31 s for Snapcards' fourteen cells, which `roc build` does not cache). The bundle carries a `pronto-inputs` custom section, the SHA-256 of the Roc version, the platform, the shared modules and the generated sources; when they are unchanged, the build is skipped (0.1 s instead of 19 s). Each app becomes a type module (`count-step.roc` becomes `CellCountStep`), and a generated app dispatches to them: a call is the cell's name, a newline, and its input in Wire.
 3. `<name>.js` is written next to each `.roc`:
    - The first line is `// roc-cell:v2:<name>`.
    - The body is a Jessie handler (or, for a computation, a top-level `throw`) that refuses to run.
@@ -70,6 +70,7 @@ Compiling and instantiating the bundle takes about 4 ms, once per directory. Wit
 
 - Every value is a tag byte and its body: `0` null, `1` false, `2` true, `3` a number (its text), `5` a string, `6` a list (a count, then its items), `7` an object (a count, then each key's text and value).
 - A text is its UTF-8 length and bytes. A count is base-64 digits, least significant first; a digit of 64 + d continues, a digit d ends.
+- `8` is an object with hidden fields, a null field or a `$` key: a count, then each hidden field's position, key and value, then the object as `7` without them. A record or a dict reads the `7` and skips the rest; a [Value](#value) puts each hidden field back where it stood.
 - Every structural byte is ASCII, so a call is still a valid `Str`, and the dispatcher still splits the name at the newline.
 - The derived record encoder announces every field but writes none that is `Err(Missing)`, so a record reserves its announced count's width and writes the count of fields it wrote.
 
@@ -83,6 +84,14 @@ On the 4 inputs captured from `delivery_offers` in the browser, and against the 
 | `count-step` | 5.3 µs | 2.8–3.3 µs |
 
 A fuzz of 1,200 inputs (strings rewritten with random Unicode, 905 of them with updates to make, and types broken) gives the same answer, or the same refusal, both ways.
+
+## Value
+
+`pf.Value` is a value of any shape as JavaScript holds it: `Null`, `Bool`, `Num` (the text `String` gives the number), `Text`, `Many` and `Fields`, an object whose fields keep their order. It is for a cell that reads a row or a parameter whose columns it does not know, or that must answer as a Jessie handler did with `in`, a spread or `===`: `Value.field` is `undefined` as `Err(Missing)`, `dot` crashes on null as the TypeError would, `same` is `===`, `truthy`, `contains` (`in`), `set` (a spread of one key, which keeps its place), `js_string` (`String`) and `json`. Snapcards' `localize_content` and `delivery_accept` are written on it. It costs what an interpreter's object costs: fields are a list searched by key, so on a realistic input `delivery_accept` takes 140 µs and `localize_content` 276 µs, where their Jessie took 13 µs and 10 µs. A cell whose columns are known should take a record (`Rows.roc`) instead.
+
+## Text
+
+`pf.Text` reads a string as JavaScript does, where Roc's own `Str` counts bytes and lowercases only ASCII: `fold` (`normalize("NFD")` without marks, Hangul included), `lower` (`toLowerCase`, final sigma included), `trim` and `is_space` (JavaScript's white space), `units`, `slice` and `compare` in UTF-16 code units, and `code_points`. `slice` through a surrogate pair gives U+FFFD, which is what the lone half becomes once it crosses to UTF-8. Its tables are `roc/platform/Unicode.roc`, which `roc/unicode.ts` writes from the engine that runs it (V8 15.0, Unicode 17.0); rerun it when Deno moves. A fuzz of every code point and 10,000 random strings gives no difference from V8. With the five cells on Value and Text, Snapcards' bundle went from 785 KB (192 KB gzip) to 1.25 MB (321 KB gzip).
 
 ## Why there is no SES
 

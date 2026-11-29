@@ -270,6 +270,46 @@ Deno.test("an answer crosses in Wire whole: absent fields, long lists and any te
   assertEquals(cell({ items: [], note: "x".repeat(70) }), { items: [], note: "x".repeat(70) });
 });
 
+const SHAPES = `app [handle] { pf: platform "./platform/main.roc" }
+
+import pf.Pronto
+import pf.Text
+import pf.Value
+
+shapes : Value -> Value
+shapes = |input| match Value.field(input, "text") {
+    Ok(Text(s)) => Fields([
+        { key: "fold", value: Text(Text.fold(s)) },
+        { key: "lower", value: Text(Text.lower(s)) },
+        { key: "trim", value: Text(Text.trim(s)) },
+        { key: "slice", value: Text(Text.slice(s, 5)) },
+        { key: "units", value: Num(Text.units(s).to_str()) },
+    ])
+    _ => Value.set(input, "seen", Bool(Value.contains(input, "region")))
+}
+
+handle = Pronto.pure(shapes)
+`;
+
+Deno.test("a cell of any shape sees null fields and $ keys where they stood, and reads text as JavaScript does", async () => {
+  const dir = await app({ "shapes.roc": SHAPES });
+  await rocCells(dir);
+  const { cell } = await load(dir, "shell/handlers/shapes.js");
+  // A record drops these; a Value keeps them in place, as `in` and a spread see them.
+  const row = { id: "a", $synced: true, region: null, label: "Sé", $key: "a", n: 1.5 };
+  assertEquals(JSON.stringify(cell(row)), JSON.stringify({ ...row, seen: true }));
+  // Final sigma, Hangul, an astral code point and a cut through one.
+  const text = "\u00a0ΣΑΣ Ação 한글 🎴x\u2028";
+  assertEquals(cell({ text }), {
+    fold: text.normalize("NFD").replace(/\p{M}/gu, ""),
+    lower: text.toLowerCase(),
+    trim: text.trim(),
+    slice: "\u00a0ΣΑΣ ",
+    units: text.length,
+  });
+  assertEquals((cell({ text: "🎴🎴🎴" }) as { slice: string }).slice, "🎴🎴\ufffd");
+});
+
 Deno.test("a bundle is rebuilt only when what it was built from changes", async () => {
   const dir = await app({ "double.roc": DOUBLE });
   await rocCells(dir);

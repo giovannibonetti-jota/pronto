@@ -9,7 +9,7 @@ import { BUNDLE, HEADER, IMPORTS } from "./roc/cell.js";
 import { meter, withCustom } from "./roc/fuel.ts";
 
 const PLATFORM = new URL("./roc/platform/", import.meta.url);
-const PLATFORM_FILES = ["main.roc", "Pronto.roc", "Wire.roc", "host.zig", "targets/wasm32/host.wasm"];
+const PLATFORM_FILES = ["main.roc", "Pronto.roc", "Wire.roc", "Value.roc", "Text.roc", "Unicode.roc", "host.zig", "targets/wasm32/host.wasm"];
 const EMITTED = "// Emitted by pronto from";
 const EMITTED_ROC = "# Emitted by pronto from";
 /** Every cell header, this version's and earlier ones, so a cell module from
