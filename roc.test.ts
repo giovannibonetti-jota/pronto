@@ -223,3 +223,28 @@ Deno.test("a row read as a dictionary decodes without the sync layer's bookkeepi
   const row = { id: "a", label: "Av. Paulista", $synced: true, $origin: "remote", $key: "a", $collectionId: "place_suggestion", region: null };
   assertEquals(cell({ rows: [row] }), ["id,label"]);
 });
+
+const TYPED = `app [handle] { pf: platform "./platform/main.roc" }
+
+import pf.Pronto
+import Rows
+
+label : { rows : List(Rows.PlaceSuggestion) } -> List(Str)
+label = |{ rows }| rows.map(|r| match r.district { Ok(d) => "\${r.city} (\${d}) \${r.rank.to_str()}", Err(Missing) => r.city })
+
+handle = Pronto.pure(label)
+`;
+
+Deno.test("a cell names an entity's row by the schema's columns", async () => {
+  const dir = await app({ "label.roc": TYPED });
+  await Deno.writeTextFile(`${dir}/shell/shell.json`, JSON.stringify({ schema: { place_suggestion: { fields: [
+    { name: "city", type: "string", required: true },
+    { name: "rank", type: "int32", required: true },
+    { name: "district", type: "string" },
+    { name: "extra", type: "jsonb", required: true },
+  ] } } }));
+  await rocCells(dir);
+  const { cell } = await load(dir, "shell/handlers/label.js");
+  // A column of a type Roc does not decode is left out, and ignored in the row.
+  assertEquals(cell({ rows: [{ city: "São Paulo", rank: 2, district: "Sé", extra: { a: 1 } }, { city: "Recife", rank: 1, extra: [] }] }), ["São Paulo (Sé) 2", "Recife"]);
+});

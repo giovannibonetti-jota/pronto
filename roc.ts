@@ -11,6 +11,7 @@ import { meter } from "./roc/fuel.ts";
 const PLATFORM = new URL("./roc/platform/", import.meta.url);
 const PLATFORM_FILES = ["main.roc", "Pronto.roc", "host.zig", "targets/wasm32/host.wasm"];
 const EMITTED = "// Emitted by pronto from";
+const EMITTED_ROC = "# Emitted by pronto from";
 /** Every cell header, this version's and earlier ones, so a cell module from
  * an older pronto is rewritten rather than taken for Jessie. */
 const ANY_CELL = "// roc-cell:";
@@ -93,6 +94,40 @@ ${names.map((n) => `                "${n}" => ${moduleOf(n)}.handle(after)`).joi
   return files;
 }
 
+/** Column types a row's JSON carries as Roc decodes it; a column of any other
+ * type is left out of its record, which then ignores it, as it does any key
+ * it does not name. */
+const COLUMN: Record<string, string> = {
+  string: "Str", uuid: "Str", timestamp: "Str", date: "Str", text: "Str",
+  int32: "I32", int64: "I64", bool: "Bool", boolean: "Bool", float: "F64", double: "F64",
+};
+const KEYWORDS = new Set(["if", "else", "match", "import", "expect", "crash", "dbg", "var", "return", "for", "while", "and", "or", "as", "app", "platform", "module", "where"]);
+
+/**
+ * `Rows.roc`: a record per entity of the app's schema (`shell/shell.json`, as
+ * the last generation wrote it), so a cell names `Rows.DeliveryDraft` rather
+ * than restating its columns. A column that may be absent is
+ * `Try(_, [Missing])`. Null if the app has no schema yet.
+ */
+export async function rowTypes(appDir: string): Promise<string | null> {
+  const shell = await readIf(`${appDir}/shell/shell.json`);
+  if (shell === null) return null;
+  const schema: Record<string, { fields?: { name: string; type: string; required?: boolean }[] }> = JSON.parse(new TextDecoder().decode(shell)).schema ?? {};
+  const pascal = (name: string) => name.split(/[-_]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("");
+  const records = Object.keys(schema).sort().filter((e) => /^[a-z][a-z0-9_]*$/.test(e)).map((entity) => {
+    const fields = (schema[entity].fields ?? [])
+      .filter((f) => COLUMN[f.type] !== undefined && /^[a-z][a-z0-9_]*$/.test(f.name) && !KEYWORDS.has(f.name))
+      .map((f) => `${f.name} : ${f.required ? COLUMN[f.type] : `Try(${COLUMN[f.type]}, [Missing])`}`);
+    // One line a record: no column can start a line that reads as an app header.
+    return `    ${pascal(entity)} : { ${fields.join(", ")} }`;
+  });
+  return `${EMITTED_ROC} shell/shell.json (docs/roc.md); do not edit.
+Rows := [].{
+${records.join("\n")}
+}
+`;
+}
+
 async function listed(dir: string): Promise<{ apps: string[]; cells: string[] }> {
   const apps: string[] = [];
   const cells: string[] = [];
@@ -127,6 +162,10 @@ export async function rocCells(appDir: string): Promise<string[]> {
     if (apps.length === 0) {
       if ((await readIf(`${dir}/${BUNDLE}`)) !== null) throw new Error(`${place}/${BUNDLE} bundles no Roc app — delete it`);
       continue;
+    }
+    if (place === "shell/handlers") {
+      const rows = await rowTypes(appDir);
+      if (rows !== null) await writeIfChanged(`${dir}/Rows.roc`, new TextEncoder().encode(rows));
     }
     for (const file of PLATFORM_FILES) {
       await writeIfChanged(`${dir}/platform/${file}`, await Deno.readFile(new URL(file, PLATFORM)));

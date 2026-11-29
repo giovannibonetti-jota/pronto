@@ -19,7 +19,9 @@ handle = Pronto.pure(count_step)
 expect count_step(...) == 6
 ```
 
-`Pronto.pure(f)` decodes the call's JSON, `{ context, event, params }`, into the type `f` takes, and encodes `f`'s answer back. A field that is absent or `null` decodes as `Err(Missing)` when its type is `Try(_, [Missing])`. Keys starting with `$` are dropped before the call: they are the sync layer's bookkeeping on a row (`$synced`, `$key`, and so on), not columns, and a row read as `Dict(Str, Str)` could not decode them. Any other mismatch crashes: a missing field is named, but Roc 0.1 reports a value of the wrong type as `Invalid JSON`, naming nothing. `Pronto.computation({ reads, queries, plan, finish })` answers the compute service's declare, plan and finish requests.
+`Pronto.pure(f)` decodes the call's JSON, `{ context, event, params }`, into the type `f` takes, and encodes `f`'s answer back. A field that is absent or `null` decodes as `Err(Missing)` when its type is `Try(_, [Missing])`. Keys starting with `$` are dropped before the call: they are the sync layer's bookkeeping on a row (`$synced`, `$key`, and so on), not columns, and a row read as `Dict(Str, Str)` could not decode them. Any other mismatch crashes: a missing field is named, but Roc 0.1 reports a value of the wrong type as `Invalid JSON`, naming nothing. `shell/handlers/Rows.roc` gives a record per entity of the schema, as the last generation wrote it to `shell/shell.json`: a cell writes `List(Rows.DeliveryDraft)` instead of restating the columns. A column that may be absent is `Try(_, [Missing])`. A column whose type Roc does not decode here (json, for one), or whose name is not a Roc field name, is left out, and the decoder ignores it. A schema change reaches `Rows.roc` on the next `generate`, since cells are built before emission.
+
+`Pronto.computation({ reads, queries, plan, finish })` answers the compute service's declare, plan and finish requests.
 
 ## What `generate` emits
 
