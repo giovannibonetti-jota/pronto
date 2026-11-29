@@ -1,0 +1,24 @@
+# Roc cells (docs/roc.md): the writer's checks, the bundle, its fuel meter and
+# the loader, against the pinned Roc.
+name: roc
+
+on:
+  push:
+    branches: [roc-0.1]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.7
+      # The pin in .mise.toml: 0.1.0 has no assets, RC2 is built from its commit.
+      - name: Install Roc 0.1.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/roc"
+          curl -fsSL https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-linux_x86_64-0.1.0-RC2.tar.gz | tar -xz -C "$RUNNER_TEMP/roc" --strip-components=1
+          echo "$RUNNER_TEMP/roc" >> "$GITHUB_PATH"
+      - run: deno test --allow-read --allow-write --allow-run=roc --allow-env roc.test.ts
