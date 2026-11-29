@@ -269,3 +269,14 @@ Deno.test("an answer crosses in Wire whole: absent fields, long lists and any te
   assertEquals(cell({ items, note: null }), { items, first: items[0] });
   assertEquals(cell({ items: [], note: "x".repeat(70) }), { items: [], note: "x".repeat(70) });
 });
+
+Deno.test("a bundle is rebuilt only when what it was built from changes", async () => {
+  const dir = await app({ "double.roc": DOUBLE });
+  await rocCells(dir);
+  const built = await Deno.stat(`${dir}/shell/handlers/${BUNDLE}`);
+  await rocCells(dir);
+  assertEquals((await Deno.stat(`${dir}/shell/handlers/${BUNDLE}`)).mtime, built.mtime);
+  await Deno.writeTextFile(`${dir}/shell/handlers/double.roc`, DOUBLE.replace("n * 2", "n * 3"));
+  await rocCells(dir);
+  assertEquals((await load(dir, "shell/handlers/double.js")).cell({ n: 5 }), { doubled: 15 });
+});
