@@ -1,5 +1,5 @@
-//! The host of a Roc cell (docs/roc.md): one pure call per invocation, JSON
-//! text in and out. It imports nothing but its crash report, so the cell can
+//! The host of a Roc cell (docs/roc.md): one pure call per invocation, Wire
+//! bytes in and out. It imports nothing but its crash report, so the cell can
 //! reach nothing; memory is an arena reset before every call, so no call sees
 //! another's heap.
 const std = @import("std");

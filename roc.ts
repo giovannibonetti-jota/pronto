@@ -9,7 +9,7 @@ import { BUNDLE, HEADER, IMPORTS } from "./roc/cell.js";
 import { meter } from "./roc/fuel.ts";
 
 const PLATFORM = new URL("./roc/platform/", import.meta.url);
-const PLATFORM_FILES = ["main.roc", "Pronto.roc", "host.zig", "targets/wasm32/host.wasm"];
+const PLATFORM_FILES = ["main.roc", "Pronto.roc", "Wire.roc", "host.zig", "targets/wasm32/host.wasm"];
 const EMITTED = "// Emitted by pronto from";
 const EMITTED_ROC = "# Emitted by pronto from";
 /** Every cell header, this version's and earlier ones, so a cell module from
@@ -63,7 +63,7 @@ const moduleOf = (name: string) => `Cell${name.split(/[-_]/).map((w) => w.charAt
 /**
  * The bundle's sources: each app turned into a type module whose `handle` is
  * the app's, beside the modules the apps share, and one app that calls a
- * cell by name. A call is the cell's name, a newline, and its JSON.
+ * cell by name. A call is the cell's name, a newline, and its input in Wire.
  */
 function bundleSources(apps: Record<string, string>, shared: string[]): Record<string, string> {
   const files: Record<string, string> = {};
@@ -88,7 +88,7 @@ handle = |call|
 ${names.map((n) => `                "${n}" => ${moduleOf(n)}.handle(after)`).join("\n")}
                 _ => crash "no Roc cell named \${before}"
             }
-        Err(NotFound) => crash "a cell call is its name, a newline and its JSON"
+        Err(NotFound) => crash "a cell call is its name, a newline and its input"
     }
 `;
   return files;

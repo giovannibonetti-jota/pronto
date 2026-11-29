@@ -248,3 +248,24 @@ Deno.test("a cell names an entity's row by the schema's columns", async () => {
   // A column of a type Roc does not decode is left out, and ignored in the row.
   assertEquals(cell({ rows: [{ city: "São Paulo", rank: 2, district: "Sé", extra: { a: 1 } }, { city: "Recife", rank: 1, extra: [] }] }), ["São Paulo (Sé) 2", "Recife"]);
 });
+
+const ECHO = `app [handle] { pf: platform "./platform/main.roc" }
+
+import pf.Pronto
+
+echo : { items : List(Str), note : Try(Str, [Missing]) } -> { items : List(Str), note : Try(Str, [Missing]), first : Try(Str, [Missing]) }
+echo = |{ items, note }| { items, note, first: List.first(items).map_err(|_| Missing) }
+
+handle = Pronto.pure(echo)
+`;
+
+// Regression: a record's derived encoder announces every field but writes none
+// that is Err(Missing), so an answer with one desynced the reader.
+Deno.test("an answer crosses in Wire whole: absent fields, long lists and any text", async () => {
+  const dir = await app({ "echo.roc": ECHO });
+  await rocCells(dir);
+  const { cell } = await load(dir, "shell/handlers/echo.js");
+  const items = Array.from({ length: 4100 }, (_, i) => `${i}·${"ação 🎴".repeat(i % 7)}`);
+  assertEquals(cell({ items, note: null }), { items, first: items[0] });
+  assertEquals(cell({ items: [], note: "x".repeat(70) }), { items: [], note: "x".repeat(70) });
+});

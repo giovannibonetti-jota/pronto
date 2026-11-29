@@ -19,7 +19,7 @@ handle = Pronto.pure(count_step)
 expect count_step(...) == 6
 ```
 
-`Pronto.pure(f)` decodes the call's JSON, `{ context, event, params }`, into the type `f` takes, and encodes `f`'s answer back. A field that is absent or `null` decodes as `Err(Missing)` when its type is `Try(_, [Missing])`. Keys starting with `$` are dropped before the call: they are the sync layer's bookkeeping on a row (`$synced`, `$key`, and so on), not columns, and a row read as `Dict(Str, Str)` could not decode them. Any other mismatch crashes: a missing field is named, but Roc 0.1 reports a value of the wrong type as `Invalid JSON`, naming nothing. `shell/handlers/Rows.roc` gives a record per entity of the schema, as the last generation wrote it to `shell/shell.json`: a cell writes `List(Rows.DeliveryDraft)` instead of restating the columns. A column that may be absent is `Try(_, [Missing])`. A column whose type Roc does not decode here (json, for one), or whose name is not a Roc field name, is left out, and the decoder ignores it. A schema change reaches `Rows.roc` on the next `generate`, since cells are built before emission.
+`Pronto.pure(f)` reads the call's input, `{ context, event, params }`, from [Wire](#wire) into the type `f` takes, and writes `f`'s answer back in Wire. A field that is absent or `null` decodes as `Err(Missing)` when its type is `Try(_, [Missing])`. Keys starting with `$` are dropped before the call: they are the sync layer's bookkeeping on a row (`$synced`, `$key`, and so on), not columns, and a row read as `Dict(Str, Str)` could not decode them. Any other mismatch crashes: a missing field is named, and a value of the wrong type is named by the type expected (`expected a string`), not by its field. `shell/handlers/Rows.roc` gives a record per entity of the schema, as the last generation wrote it to `shell/shell.json`: a cell writes `List(Rows.DeliveryDraft)` instead of restating the columns. A column that may be absent is `Try(_, [Missing])`. A column whose type Roc does not decode here (json, for one), or whose name is not a Roc field name, is left out, and the decoder ignores it. A schema change reaches `Rows.roc` on the next `generate`, since cells are built before emission.
 
 `Pronto.computation({ reads, queries, plan, finish })` answers the compute service's declare, plan and finish requests.
 
@@ -28,7 +28,7 @@ expect count_step(...) == 6
 `roc.ts` runs in the writer before anything reads the handlers. For each directory that holds Roc apps:
 
 1. Each app gets `roc check` and `roc test` as written, so an error names the author's file.
-2. All the apps are compiled into one `roc-cells.wasm` in that directory (`--opt=speed`). Each app becomes a type module (`count-step.roc` becomes `CellCountStep`), and a generated app dispatches to them: a call is the cell's name, a newline, and its JSON.
+2. All the apps are compiled into one `roc-cells.wasm` in that directory (`--opt=speed`). Each app becomes a type module (`count-step.roc` becomes `CellCountStep`), and a generated app dispatches to them: a call is the cell's name, a newline, and its input in Wire.
 3. `<name>.js` is written next to each `.roc`:
    - The first line is `// roc-cell:v2:<name>`.
    - The body is a Jessie handler (or, for a computation, a top-level `throw`) that refuses to run.
@@ -48,7 +48,7 @@ During `launch --watch`, a cell's `.roc` is not compiled on save, since Pronto H
 
 After the build, `roc/fuel.ts` rewrites the bundle so that every function entry and every loop head spends one step of an exported mutable i32 global, `pronto_fuel`. A step taken at zero traps. `rocBundle(bytes, fuel)` sets the budget before each call (default `FUEL`, 10⁹, a limit for cells that never finish), throws `RangeError: Roc fuel limit exceeded (<n> steps)` on the trap, restores the stack pointer, and keeps serving later calls; `spent()` is the last call's cost. The meter is in the bytes, so a call costs the same steps in every engine, and identical inputs cost identical fuel.
 
-omnishell's property battery (`check-battery.ts`) runs a cell through its bundle under the battery's budget and checks that determinism, as it does for Jessie with `instrument.ts`. The units differ: a Roc step is a wasm function entry or loop head, so the JSON codec makes up most of a cell's steps. On Snapcards, a cell spends 870 to 28,000 steps per call; a Jessie handler spends 1 to 270. A loop that `--opt=speed` unrolled spends one step per unrolled body, not per turn.
+omnishell's property battery (`check-battery.ts`) runs a cell through its bundle under the battery's budget and checks that determinism, as it does for Jessie with `instrument.ts`. The units differ: a Roc step is a wasm function entry or loop head, so the codec makes up much of a cell's steps. On Snapcards, `delivery_offers` spends about 15,000 steps per call and `count-step` 323; a Jessie handler spends 1 to 270. A loop that `--opt=speed` unrolled spends one step per unrolled body, not per turn.
 
 ## Numbers
 
@@ -59,10 +59,30 @@ Measured on Snapcards' nine Roc handlers in Deno; the Jessie figures are for the
 | one module per cell, `--opt=size` | 1.14 MB total | 416 KB | 131 µs | 2–6 µs | 6 s |
 | one bundle, `--opt=size` | 404 KB | 148 KB | 145 µs | 6.1 µs | 7 s |
 | one bundle, `--opt=speed` | 723 KB | 194 KB | 45 µs | 4.1 µs | 23 s |
-| one bundle, `--opt=speed` with fuel (emitted) | 747 KB | 195 KB | 46 µs | 5.1 µs | 23 s |
+| one bundle, `--opt=speed` with fuel, JSON | 747 KB | 195 KB | 46 µs | 5.1 µs | 23 s |
 | Jessie | — | — | 5–7 µs | 0.02 µs | — |
 
-Compiling and instantiating the bundle takes about 4 ms, once per directory. A call is mostly JSON crossing the boundary: `JSON.stringify`, a copy into wasm memory, the Roc decoder, the encoder, then `JSON.parse`.
+Compiling and instantiating the bundle takes about 4 ms, once per directory. With JSON at the boundary, parsing was about 58% of a `delivery_offers` call, which is why the boundary is now Wire.
+
+## Wire
+
+`roc/platform/Wire.roc` is a format for Roc 0.1's builtin encoding protocol: it implements the parse and encode methods, and the compiler derives the decoder for any cell's input type and the encoder for its answer, records, lists, dicts, tags and `Try(_, [Missing])` fields included. `roc/cell.js` writes the input and reads the answer on the JavaScript side, with the same values `JSON.stringify` and `JSON.parse` would give: a null field and a `$` key are absent, a tag reads as JSON writes it.
+
+- Every value is a tag byte and its body: `0` null, `1` false, `2` true, `3` a number (its text), `5` a string, `6` a list (a count, then its items), `7` an object (a count, then each key's text and value).
+- A text is its UTF-8 length and bytes. A count is base-64 digits, least significant first; a digit of 64 + d continues, a digit d ends.
+- Every structural byte is ASCII, so a call is still a valid `Str`, and the dispatcher still splits the name at the newline.
+- The derived record encoder announces every field but writes none that is `Err(Missing)`, so a record reserves its announced count's width and writes the count of fields it wrote.
+
+On the 4 inputs captured from `delivery_offers` in the browser, and against the JSON loader and bundle it replaced:
+
+| | JSON | Wire |
+| --- | ---: | ---: |
+| wasm | 805 KB | 785 KB (192 KB gzip) |
+| `delivery_offers`, whole call | 117–146 µs | 84–99 µs |
+| fuel per call | 23,265 / 26,062 | 15,101 / 15,648 |
+| `count-step` | 5.3 µs | 2.8–3.3 µs |
+
+A fuzz of 1,200 inputs (strings rewritten with random Unicode, 905 of them with updates to make, and types broken) gives the same answer, or the same refusal, both ways.
 
 ## Why there is no SES
 
