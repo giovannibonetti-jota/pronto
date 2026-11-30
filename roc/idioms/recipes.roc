@@ -85,3 +85,19 @@ expect shuffle(["a", "b", "c"], 1).sort_with(Text.compare) == ["a", "b", "c"]
 
 expect [3, 9, 4].fold_with_index({ at: 0, best: 0 }, |m, x, i| if x > m.best { at: i, best: x } else m).at == 1
 expect cards.sort_with(|a, b| Text.compare(a.front, b.front)).map(|c| c.id) == ["c1", "c3", "c2"]
+
+# A top-level helper is generic: one function serves rows of different shapes.
+holds = |xs, id| xs.any(|c| c.id == id)
+expect holds(cards, "c1") and !holds([{ id: "x", other: 1.U64 }], "c1")
+
+# The imperative form of find-or-default: for and early return.
+front_or = |cs, id| {
+    for c in cs {
+        if c.id == id {
+            return c.front
+        }
+    }
+    ""
+}
+expect front_or(cards, "c3") == "a"
+expect front_or(cards, "zz") == ""

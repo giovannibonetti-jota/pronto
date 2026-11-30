@@ -2,6 +2,8 @@
 
 Part of [Roc 0.1 for a cell author](../roc-language.md). Checked in [cells.roc](../../roc/idioms/cells.roc).
 
+Roc is functional but not only that: `for`, `while`, `var` and `return` are ordinary tools, not escape hatches. Prefer whichever reads closer to the spec; a loop with a `var` is as pure as a `fold`.
+
 ```roc
 for x in xs { if x % 2 == 0 { return x } }    # early return from the function
 for i in 0..<n { $total = $total + i }         # after `var $total = 0`
