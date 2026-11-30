@@ -1,3 +1,4 @@
+import Value
 import Wire
 
 Pronto := [].{
@@ -11,6 +12,12 @@ Pronto := [].{
             Err(BadWire(msg)) => crash "input: ${msg}"
         }
     }
+
+    ## One update, as JavaScript's `{ op: "put", entity, id, row }`, whatever
+    ## record `row` is: an answer's `updates` is a list of these.
+    put : Str, Str, a -> Value
+        where [a.encoder_for : Wire -> (a, { out : List(U8) } -> Try({ out : List(U8) }, []))]
+    put = |entity, id, row| Value.of({ op: "put", entity, id, row })
 
     ## A computation as mecha's compute service calls it: its `reads` and
     ## `queries` declared, `plan` asked for the jobs given the outputs so far,

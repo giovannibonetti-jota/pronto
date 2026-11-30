@@ -1,61 +1,54 @@
 # A cell
 
-Part of [Roc 0.1 for a cell author](../roc-language.md). The whole example is [cells.roc](../../roc/idioms/cells.roc), with [Deck.roc](../../roc/idioms/Deck.roc) beside it; how pronto builds and calls it is [Roc cells](../roc.md).
+Part of [Roc 0.1 for a cell author](../roc-language.md). The whole example is [cells.roc](../../roc/idioms/cells.roc); how pronto builds and calls it is [Roc cells](../roc.md).
 
 ```roc
 app [handle] { pf: platform "./platform/main.roc" }
 
 import pf.Pronto
-import pf.Value
-import Deck
+import pf.Text
 
-Event : { type : Try(Str, [Missing]), id : Try(Str, [Missing]) }
-Rows : { card : Try(List(Deck.Card), [Missing]) }
-Input : { context : { rows : Try(Rows, [Missing]) }, event : Try(Event, [Missing]), params : { deck_id : Str } }
-
-summary : Input -> Value
+summary : {
+    context : { rows : Try({ card : Try(List(_), [Missing]) }, [Missing]) },
+    event : Try({ type : Try(Str, [Missing]) }, [Missing]),
+    params : { deck_id : Str },
+} -> _
 summary = |{ context, event, params }| {
-    none = Fields([{ key: "updates", value: Many([]) }])
     kind = match event {
         Ok(e) => e.type.ok_or("")
         Err(Missing) => ""
     }
     if kind != "click" {
-        return none
+        return { updates: [] }
     }
     rows = context.rows.ok_or({ card: Err(Missing) })
-    cards = Deck.in_deck(rows.card.ok_or([]), params.deck_id)
-    ...
+    cards = rows.card.ok_or([]).keep_if(|c| c.deck == params.deck_id)
+    fronts = cards.map(|c| c.front).sort_with(Text.compare)
+    { updates: [Pronto.put("tally", params.deck_id, { kind, cards: cards.len(), first: fronts.first().ok_or("") })] }
 }
 
 handle = Pronto.pure(summary)
 ```
 
-## Input
+## Types: inferred, except the input
 
-- Type the input as a record; fields the type does not name are ignored.
+Roc infers every type. Write no annotation on helpers, locals or the answer (`-> _`); an annotation there is only more to keep right.
+
+The handler's input is the one place to annotate, because `Pronto.pure` derives its decoder from that type and a method call such as `ok_or` does not pin one down:
+
+- Name every field the cell reads; fields the type leaves out are ignored.
 - A field the spec says may be absent or `null`, at any depth, is `Try(T, [Missing])`. Type every level that may be absent, `context.rows` included; one that is absent but not typed so crashes the decoder, naming the field.
+- A list of rows is `List(_)`: the columns are inferred from what the cell reads (`c.deck`, `c.front`). Give a column's type only where use does not fix it, such as a number that only meets literals (it would be a decimal).
+- `_` is not allowed in a type alias (`Input : ...`), so write the shape inline in the annotation.
 - A row of unknown columns is a `Value` ([Value](../roc.md#value)): `Value.field(row, "x")` is `Err(Missing)` where JavaScript reads `undefined`.
 
-## Shared types
-
-Two cells that read the same rows share their types. A `.roc` in `shell/handlers` that is not an app is a module every cell there may import:
-
-```roc
-Deck := [].{
-    Card : { id : Str, deck : Str, front : Str }
-
-    in_deck : List(Card), Str -> List(Card)
-    in_deck = |cards, deck| cards.keep_if(|c| c.deck == deck)
-}
-```
-
-A cell writes `import Deck` and `List(Deck.Card)`. In an app, pronto emits `Rows.roc` this way from the schema (`List(Rows.Flashcard)`), so a schema change is one compile error per use. A migration that renames a column is then an edit to that one module, after which the compiler lists every cell to fix.
+In an app, pronto emits `Rows.roc` from the schema; `List(Rows.Flashcard)` there makes a renamed column one compile error per cell that reads it.
 
 ## Answer
 
-- An answer of one shape is a record: `{ doubled: n * 2 }`. Its keys are written sorted, which no reader minds.
-- An answer whose parts differ in shape, such as updates whose rows differ, is a `pf.Value`: `Fields([{ key: "op", value: Text("put") }, ...])`, `Many([...])`, `Num(n.to_str())`, `Text(s)`, `Null`. Keep a `put(entity, id, row)` helper, as cells.roc does.
+- An answer is a record or list as it would be in JavaScript: `{ updates: [] }`, `{ doubled: n * 2 }`. Its keys are written sorted, which no reader minds.
+- `Pronto.put(entity, id, row)` is JavaScript's `{ op: "put", entity, id, row }` for any record `row`, so updates whose rows differ share one list.
+- `Value.of(x)` turns any other answer part into a `Value`, for a list whose items differ in shape.
 
 ## Tests
 

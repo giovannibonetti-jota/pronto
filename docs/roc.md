@@ -21,6 +21,8 @@ expect count_step(...) == 6
 
 `Pronto.pure(f)` reads the call's input, `{ context, event, params }`, from [Wire](#wire) into the type `f` takes, and writes `f`'s answer back in Wire. A field that is absent or `null` decodes as `Err(Missing)` when its type is `Try(_, [Missing])`. A record or a dict does not see keys starting with `$`: they are the sync layer's bookkeeping on a row (`$synced`, `$key`, and so on), not columns, and a row read as `Dict(Str, Str)` could not decode them. A cell that reads a value of any shape takes a [Value](#value), which sees them. Any other mismatch crashes: a missing field is named, and a value of the wrong type is named by the type expected (`expected a string`), not by its field. `shell/handlers/Rows.roc` gives a record per entity of the schema, as the last generation wrote it to `shell/shell.json`: a cell writes `List(Rows.DeliveryDraft)` instead of restating the columns. A column that may be absent is `Try(_, [Missing])`. A column whose type Roc does not decode here (json, for one), or whose name is not a Roc field name, is left out, and the decoder ignores it. A schema change reaches `Rows.roc` on the next `generate`, since cells are built before emission.
 
+`Pronto.put(entity, id, row)` is an update, `{ op: "put", entity, id, row }`, for any record `row`, as a `Value`, so updates of different shapes share a list; `Value.of(x)` turns any encodable value into a `Value` the same way, through its Wire.
+
 `Pronto.computation({ reads, queries, plan, finish })` answers the compute service's declare, plan and finish requests.
 
 Writing one: [[roc-language]] has the Roc 0.1 names and traps a cell runs into, each checked in `roc/idioms`.

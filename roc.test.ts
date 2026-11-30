@@ -328,7 +328,7 @@ Deno.test("the language notes for cell authors still check and their expects hol
   const { cell } = await load(dir, "shell/handlers/cells.js");
   const rows = { card: [{ id: "a", deck: "d", front: "x" }, { id: "b", deck: "e", front: "y" }] };
   assertEquals(cell({ context: { rows }, event: { type: "click" }, params: { deck_id: "d" } }), {
-    updates: [{ op: "put", entity: "tally", id: "d", row: { kind: "click", cards: 1 } }],
+    updates: [{ op: "put", entity: "tally", id: "d", row: { kind: "click", cards: 1, first: "x" } }],
   });
   assertEquals(cell({ context: {}, params: { deck_id: "d" } }), { updates: [] });
 });

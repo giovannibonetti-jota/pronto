@@ -1,6 +1,6 @@
 # Roc 0.1 for a cell author
 
-Start here, then open only the page your cell needs. Roc 0.1 is new and its names differ from Elm's, Haskell's, Rust's and JavaScript's; guessing them is where time goes, so look a name up before writing it. Every example in these pages is an `expect` in [roc/idioms](../roc/idioms/), which `roc.test.ts` builds; copy from there. The full API is `src/build/roc/Builtin.roc` in Roc's source: search it for `name :`.
+Start here, then open only the page your cell needs. Roc reads like a middle ground between Elm and Ruby: Elm's pure functions, tags and exhaustive `match`, with Ruby's method chains (`xs.keep_if(...).map(...)`), blocks, `var`, `for` and early `return`. It infers every type: annotate only the handler's input, which the decoder needs, and leave helpers, locals and the answer unannotated. Roc 0.1 is new and its names differ from Elm's, Haskell's, Rust's and JavaScript's; guessing them is where time goes, so look a name up before writing it. Every example in these pages is an `expect` in [roc/idioms](../roc/idioms/), which `roc.test.ts` builds; copy from there. The full API is `src/build/roc/Builtin.roc` in Roc's source: search it for `name :`.
 
 ## Before the first `roc check`
 
@@ -10,7 +10,8 @@ Start here, then open only the page your cell needs. Roc 0.1 is new and its name
 - **Names you will guess that do not exist:** `List.range` (`0..<n`), `List.reverse` (`rev`), `List.walk` (`fold`), `Num.min` (`a.min(b)`), `list.join_with` (`Str.join_with`). The rest are in [names](roc-language/names.md).
 - **`U64` below zero crashes the cell** (`Integer subtraction overflowed`): compare first, or use `I64`, `minus_saturated` or `abs_diff`.
 - **Strings as JavaScript sees them are `pf.Text`**: `Text.compare` for `<` and sorting, `Text.trim`, `Text.lower`, `Text.units` for `.length`. `Str`'s own are byte-wise.
-- **Types several cells share go in one module** (`Deck := [].{ Card : {...} }`), or in the emitted `Rows.roc`, never restated per cell: see [cell](roc-language/cell.md).
+- **Annotate the input, nothing else.** `f : { context : ..., event : ..., params : ... } -> _` with `List(_)` for rows whose columns inference finds from use; an `ok_or` alone does not fix a type, so every field the cell reads through `Try` is named there. A type alias may not hold `_`: write the shape inline in the annotation.
+- **Answer with plain records:** `{ updates: [Pronto.put("review", id, { box, due })] }`. `Pronto.put` takes any record as the row, so updates of different shapes share one list; `Value.of(x)` does the same for any other value. Hand-built `Fields` are for reading rows of unknown columns.
 - `has` is reserved; `type` is fine as a field name. A nominal type compares with `==` only if it defines `is_eq`.
 - Read the first `──` block of the gate's output; the rest usually follows from it.
 
@@ -19,7 +20,7 @@ Start here, then open only the page your cell needs. Roc 0.1 is new and its name
 | Open | When you |
 | --- | --- |
 | [names](roc-language/names.md) | reach for a function from another language |
-| [cell](roc-language/cell.md) | start a cell: input types, absent fields, answers, shared types, tests |
+| [cell](roc-language/cell.md) | start a cell: the input annotation, absent fields, answers, tests |
 | [control flow](roc-language/control-flow.md) | write a loop, an early return, `?`, a `match` or a record update |
 | [lists](roc-language/lists.md) | map, fold, sort, search a list, or use `Dict` and `Set` |
 | [text](roc-language/text.md) | split, trim, compare or measure a string |

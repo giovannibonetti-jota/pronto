@@ -12,6 +12,17 @@ Value := [Null, Bool(Bool), Num(Str), Text(Str), Many(List(Value)), Fields(List(
     encoder_for : Wire -> (Value, { out : List(U8) } -> Try({ out : List(U8) }, _never_fails))
     encoder_for = |_| |value, s| Ok({ out: Value.write(s.out, value) })
 
+    ## Anything a cell could answer, as a Value, by way of its Wire: a list
+    ## whose items differ in shape, such as updates whose rows differ, is a
+    ## list of these. A record's keys come out sorted.
+    of : a -> Value
+        where [a.encoder_for : Wire -> (a, { out : List(U8) } -> Try({ out : List(U8) }, []))]
+    of = |x|
+        match Wire.parse(Wire.to_str(x)) {
+            Ok(value) => value
+            Err(BadWire(msg)) => crash "Value.of: ${msg}"
+        }
+
     read : { bytes : List(U8), at : U64 } -> Try({ value : Value, rest : { bytes : List(U8), at : U64 } }, [BadWire(Str)])
     read = |s| {
         tag = Wire.byte(s)?
