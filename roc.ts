@@ -214,7 +214,11 @@ export async function rocCells(appDir: string): Promise<string[]> {
     const inputs: Record<string, Uint8Array | string> = bundleSources(sources, shared);
     for (const file of PLATFORM_FILES) inputs[`platform/${file}`] = await Deno.readFile(new URL(file, PLATFORM));
     for (const file of shared) inputs[file] = await Deno.readFile(`${dir}/${file}`);
-    const key = await inputsOf(inputs);
+    // `size` builds in about a third of the time and runs about three times
+    // slower (docs/roc.md#numbers): a loop's choice, never a release's default.
+    const opt = Deno.env.get("PRONTO_ROC_OPT") ?? "speed";
+    if (opt !== "speed" && opt !== "size") throw new Error(`PRONTO_ROC_OPT is ${opt}; it is speed or size`);
+    const key = await inputsOf({ ...inputs, "--opt": opt });
     if (builtFrom(await readIf(`${dir}/${BUNDLE}`)) !== key) {
       const work = await Deno.makeTempDir();
       try {
@@ -223,9 +227,7 @@ export async function rocCells(appDir: string): Promise<string[]> {
           await Deno.writeFile(`${work}/${file}`, typeof content === "string" ? new TextEncoder().encode(content) : content);
         }
         await roc(["check", "Cells.roc"], work);
-        // Speed over size: one bundle carries the codec once, and a call is
-        // mostly the codec's work (docs/roc.md#numbers).
-        await roc(["build", "--target=wasm32", "--opt=speed", "Cells.roc", `--output=${work}/${BUNDLE}`], work);
+        await roc(["build", "--target=wasm32", `--opt=${opt}`, "Cells.roc", `--output=${work}/${BUNDLE}`], work);
         const wasm = withCustom(meter(await Deno.readFile(`${work}/${BUNDLE}`)), INPUTS, key);
         const reached = WebAssembly.Module.imports(new WebAssembly.Module(wasm))
           .map((i) => `${i.module}.${i.name}`)

@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects, assertStringIncludes, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertStringIncludes, assertThrows } from "@std/assert";
 import { rocCells } from "./roc.ts";
 import { BUNDLE, cellName, rocBundle } from "./roc/cell.js";
 import { jessieFacts } from "./jessie.ts";
@@ -342,4 +342,16 @@ Deno.test("a bundle is rebuilt only when what it was built from changes", async 
   await Deno.writeTextFile(`${dir}/shell/handlers/double.roc`, DOUBLE.replace("n * 2", "n * 3"));
   await rocCells(dir);
   assertEquals((await load(dir, "shell/handlers/double.js")).cell({ n: 5 }), { doubled: 15 });
+  // A size build is a different bundle: switching rebuilds it, both ways.
+  Deno.env.set("PRONTO_ROC_OPT", "size");
+  try {
+    await rocCells(dir);
+  } finally {
+    Deno.env.delete("PRONTO_ROC_OPT");
+  }
+  const small = await Deno.readFile(`${dir}/shell/handlers/${BUNDLE}`);
+  assertEquals((await load(dir, "shell/handlers/double.js")).cell({ n: 5 }), { doubled: 15 });
+  await rocCells(dir);
+  const fast = await Deno.readFile(`${dir}/shell/handlers/${BUNDLE}`);
+  assert(fast.length !== small.length || fast.some((b, i) => b !== small[i]));
 });
