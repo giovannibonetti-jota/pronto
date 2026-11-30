@@ -27,10 +27,10 @@ Details are in [control flow](roc-language/control-flow.md).
 - **`U64` below zero crashes the cell** (`Integer subtraction overflowed`): compare first, or use `I64`, `minus_saturated` or `abs_diff`.
 - **Strings as JavaScript sees them are `pf.Text`**: `Text.compare` for `<` and sorting, `Text.trim`, `Text.lower`, `Text.units` for `.length`. `Str`'s own are byte-wise.
 - **Annotate the input, nothing else.** `f : { context : ..., event : ..., params : ... } -> _` with `List(_)` for rows whose columns inference finds from use; an `ok_or` alone does not fix a type, so every field the cell reads through `Try` is named there. A type alias may not hold `_`: write the shape inline in the annotation.
-- **A helper used with two record types goes at the top level.** Top-level functions are generic; a local lambda (`has = |xs, id| ...` inside the handler) used with two different row types fails to check, and can crash the compiler.
+- **`has` is reserved, even as a local name.** `has = |xs, id| ...` does not parse, and Roc 0.1 can crash on it instead of saying so (roc-lang/roc#13615): call it `holds`.
 - **Spell out a column's number type** in the input (`ms : U64`, `box : I64`) when it only meets literals, and give an `expect` typed values rather than bare `[]`: otherwise there is nothing for inference to go on.
 - **Answer with plain records:** `{ updates: [Pronto.put("review", id, { box, due })] }`. `Pronto.put` takes any record as the row, so updates of different shapes share one list; `Value.of(x)` does the same for any other value. Hand-built `Fields` are for reading rows of unknown columns.
-- `has` is reserved; `type` is fine as a field name. A nominal type compares with `==` only if it defines `is_eq`.
+- `type` is fine as a field name. A nominal type compares with `==` only if it defines `is_eq`.
 - Read the first `──` block of the gate's output; the rest usually follows from it.
 
 ## Pages
