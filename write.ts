@@ -22,6 +22,7 @@ import { stringify } from "jsr:@std/yaml@1.0.5";
 import { derive, GENERATED_HTML_HEADER, terminalPath } from "./derive.ts";
 import { mint } from "./identity.ts";
 import { jessieFacts } from "./jessie.ts";
+import { rocCells } from "./roc.ts";
 import { entries, exists, ifMissing } from "./missing.ts";
 import { projectSay, projectGates } from "./project-config.ts";
 import { generateTypeSQL } from "./type-sql.ts";
@@ -573,6 +574,8 @@ async function generate(): Promise<void> {
   timings.length = 0;
   await writeMiseLocal();
   await writeIrStylesheet(appDir);
+  // A Roc handler's module is emitted before anything reads the handlers.
+  await timed("roc", () => rocCells(appDir));
   const before = await derivedText();
   let read = await timed("derive", () => derive(appDir));
   // An entity's writers come from the screens, so ids are minted once a derivation exists.

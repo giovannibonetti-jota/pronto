@@ -118,7 +118,7 @@ in watch mode is not permission to accept an otherwise invalid program.
 
 Binding an already declared capability and changing presentation use direct sync.
 Adding an entity, handler declaration, chart, route, or source-file mapping needs
-explicit generation. Changing route policy or backend contracts also needs the
+explicit generation. A Roc cell's `.roc` needs compiling before its bundle syncs ([[roc]]). Changing route policy or backend contracts also needs the
 appropriate restart/relaunch, migration, and owning checks. File transport cannot
 make those semantic decisions from an HTML save.
 

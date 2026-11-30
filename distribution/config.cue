@@ -57,6 +57,20 @@ import (
 	// Draws an entity's machines into ir.html (ir-render.ts): one binary from
 	// its GitHub release, never aqua (whose registry meets rate limits).
 	"github:terrastruct/d2": "v0.9.0"
+	// Compiles the app's Roc cells (roc.ts, docs/roc.md). 0.1.0 is tagged at
+	// ee83568 without release assets; 0.1.0-RC2 is the release of that commit.
+	"http:roc": {
+		version: "0.1.0"
+		platforms: {
+			"linux-x64": url: "https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-linux_x86_64-0.1.0-RC2.tar.gz"
+			"linux-arm64": url: "https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-linux_arm64-0.1.0-RC2.tar.gz"
+			"linux-x64-musl": url: "https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-linux_x86_64-0.1.0-RC2.tar.gz"
+			"linux-arm64-musl": url: "https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-linux_arm64-0.1.0-RC2.tar.gz"
+			"macos-arm64": url: "https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-macos_apple_silicon-0.1.0-RC2.tar.gz"
+			"macos-x64": url: "https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-macos_x86_64-0.1.0-RC2.tar.gz"
+			"windows-x64": url: "https://github.com/roc-lang/roc/releases/download/0.1.0-RC2/roc-windows_x86_64-0.1.0-RC2.zip"
+		}
+	}
 	"http:duckdb": {
 		version: "1.5.6"
 		platforms: {
