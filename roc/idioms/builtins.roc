@@ -101,3 +101,16 @@ expect [3, 1].min() == Ok(1)
 expect List.first([]) == Err(ListWasEmpty)
 expect [[1], [2]].join_map(|xs| xs.append(0)) == [1, 0, 2, 0]
 expect Str.drop_prefix("deck-1", "deck-") == "1"
+
+# A literal nothing else types is a Dec; a suffix makes it an integer.
+expect (2).to_str() == "2.0"
+expect (2.U64).to_str() == "2"
+count_up : List(Str) -> Str
+count_up = |xs| {
+    var $n = 0.U64
+    for _x in xs {
+        $n = $n + 1
+    }
+    $n.to_str()
+}
+expect count_up(["a", "b"]) == "2"

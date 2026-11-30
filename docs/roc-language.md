@@ -6,6 +6,8 @@ Start here, then open only the page your cell needs. Roc 0.1 is new and its name
 
 - **Shadowing fails the gate.** A local with the name of another one, or of a module-level one, is a warning, and the gate refuses any warning: name every local apart.
 - **These return a `Try`, not the value:** `List.get`, `set`, `update`, `swap`, `first`, `last`, `find_first`, `max`; `Dict.get`; `U64.from_str`. Take `.ok_or(fallback)`, `.map_ok(f)` or `match`.
+- **A literal nothing else types is a decimal:** `var $n = 0` counted up prints `"2.0"`. Write `0.U64` (a `var` takes no annotation; `var $n : U64 = 0` does not parse).
+- **Names you will guess that do not exist:** `List.range` (`0..<n`), `List.reverse` (`rev`), `List.walk` (`fold`), `Num.min` (`a.min(b)`), `list.join_with` (`Str.join_with`). The rest are in [names](roc-language/names.md).
 - **`U64` below zero crashes the cell** (`Integer subtraction overflowed`): compare first, or use `I64`, `minus_saturated` or `abs_diff`.
 - **Strings as JavaScript sees them are `pf.Text`**: `Text.compare` for `<` and sorting, `Text.trim`, `Text.lower`, `Text.units` for `.length`. `Str`'s own are byte-wise.
 - **Types several cells share go in one module** (`Deck := [].{ Card : {...} }`), or in the emitted `Rows.roc`, never restated per cell: see [cell](roc-language/cell.md).
