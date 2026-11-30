@@ -317,13 +317,20 @@ Deno.test("a cell of any shape sees null fields and $ keys where they stood, and
   }
 });
 
-// docs/roc-language.md quotes this file: each claim it makes is an expect.
+// docs/roc-language quotes roc/idioms: each claim it makes is an expect there.
 Deno.test("the language notes for cell authors still check and their expects hold", async () => {
-  const dir = await app({ "idioms.roc": await Deno.readTextFile(new URL("./roc/idioms.roc", import.meta.url)) });
+  const files: Record<string, string> = {};
+  for await (const e of Deno.readDir(new URL("./roc/idioms/", import.meta.url))) {
+    files[e.name] = await Deno.readTextFile(new URL(`./roc/idioms/${e.name}`, import.meta.url));
+  }
+  const dir = await app(files);
   await rocCells(dir);
-  const { cell } = await load(dir, "shell/handlers/idioms.js");
-  assertEquals(cell({ event: { type: "click" }, params: { deck_id: "d" } }), { kind: "click", deck: "d" });
-  assertEquals(cell({ params: { deck_id: "d" } }), { kind: "", deck: "d" });
+  const { cell } = await load(dir, "shell/handlers/cells.js");
+  const rows = { card: [{ id: "a", deck: "d", front: "x" }, { id: "b", deck: "e", front: "y" }] };
+  assertEquals(cell({ context: { rows }, event: { type: "click" }, params: { deck_id: "d" } }), {
+    updates: [{ op: "put", entity: "tally", id: "d", row: { kind: "click", cards: 1 } }],
+  });
+  assertEquals(cell({ context: {}, params: { deck_id: "d" } }), { updates: [] });
 });
 
 Deno.test("a bundle is rebuilt only when what it was built from changes", async () => {
